@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Booking widget demo: an example partner website</title>
+    <style>
+      /* A made-up partner website with deliberately clashing styles. They change everything on this
+         page, but not the Cedarline widget, because the widget lives inside a Shadow DOM. */
+      body {
+        margin: 0;
+        background: #fef9c3;
+        color: #7c2d12;
+        font-family: Georgia, serif;
+      }
+      header {
+        padding: 24px;
+        background: #7c2d12;
+        color: #fff;
+      }
+      main {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+        gap: 32px;
+        max-width: 960px;
+        margin: 0 auto;
+        padding: 32px 24px;
+      }
+      section,
+      button,
+      select,
+      input {
+        border: 3px dashed purple !important;
+        background: hotpink !important;
+        font-size: 24px !important;
+      }
+      a {
+        color: red !important;
+        text-decoration: underline wavy !important;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Example Pharmacy</h1>
+      <p>A made-up partner website, for trying the Cedarline booking widget.</p>
+    </header>
+    <main>
+      <article>
+        <h2>Need to see a doctor?</h2>
+        <p>Our partner clinic can see you this week. Pick a time in the booking box.</p>
+        <p><button type="button">A page button</button> <a href="#top">A page link</a></p>
+        <p>
+          This page styles its own buttons, links and sections loudly on purpose. The booking box is not affected,
+          because its HTML and CSS are sealed inside a Shadow DOM.
+        </p>
+      </article>
+
+      <div data-cedarline-widget data-service="general-medicine"<%= bookingOrigin ? ' data-origin="' + bookingOrigin + '"' : '' %>></div>
+    </main>
+
+    <script>
+      // The widget tells the partner page when a visitor continues to the booking page.
+      document.addEventListener("cedarline:continue", function (event) {
+        console.log("Visitor continued to booking:", event.detail);
+      });
+    </script>
+  </body>
+</html>

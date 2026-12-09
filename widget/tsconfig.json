@@ -1,0 +1,11 @@
+{
+  // Used only by ts-loader in the widget's Webpack build. Type checking happens in
+  // `npm run typecheck`, which already includes widget/ through the main tsconfig.json.
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "incremental": false,
+    "sourceMap": true
+  },
+  "include": ["src/**/*"]
+}
