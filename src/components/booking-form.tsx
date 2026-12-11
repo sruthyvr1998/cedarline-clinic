@@ -9,7 +9,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { CalendarCheck, CircleCheck } from "lucide-react";
 import { services } from "@/data/services";
 import {

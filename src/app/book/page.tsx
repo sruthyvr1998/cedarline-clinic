@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { Clock, Phone } from "lucide-react";
 import { BookingForm } from "@/components/booking-form";
@@ -71,6 +72,10 @@ export default function BookPage({ searchParams }: PageProps<"/book">) {
  * after all the JavaScript had loaded.
  */
 async function BookingFormFromUrl({ searchParams }: Pick<PageProps<"/book">, "searchParams">) {
+  // Checking ?date= needs today's date, which differs per request. connection()
+  // makes sure the date is only read for a real visitor, never while Next.js
+  // prerenders or prefetches the page.
+  await connection();
   const defaults = bookingDefaultsFromUrl(await searchParams);
   return <BookingForm initialService={defaults.service} initialDate={defaults.date} initialTime={defaults.time} />;
 }

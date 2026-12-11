@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { getService, services } from "@/data/services";
 import { BOOKING_WINDOW_DAYS, addDays, availableSlots, isBookableDate, isFriday, todayInDubai } from "@/lib/slots";
 

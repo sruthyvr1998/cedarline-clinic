@@ -1,0 +1,26 @@
+"use client"; // error boundaries must be Client Components
+
+import "./globals.css";
+
+/**
+ * Last-resort error page, used only when the root layout itself fails. It
+ * replaces the root layout, so it brings its own <html>, <body> and styles.
+ */
+export default function GlobalError({ retry }: { error: unknown; retry: () => void }) {
+  return (
+    <html lang="en">
+      <body className="flex min-h-full flex-col items-center justify-center px-4 py-24 text-center font-sans">
+        <title>Something went wrong | Cedarline Clinic</title>
+        <h1 className="text-3xl font-bold text-slate-900">Something went wrong</h1>
+        <p className="mt-3 text-slate-600">Sorry, the website didn&apos;t load. Please try again in a moment.</p>
+        <button
+          type="button"
+          onClick={() => retry()}
+          className="mt-8 rounded-full bg-brand-700 px-5 py-2.5 font-semibold text-white hover:bg-brand-800"
+        >
+          Try again
+        </button>
+      </body>
+    </html>
+  );
+}

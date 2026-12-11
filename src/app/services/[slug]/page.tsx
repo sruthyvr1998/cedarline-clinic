@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 import { CalendarCheck, CircleCheck, Clock, Wallet } from "lucide-react";
 import { DoctorCard } from "@/components/doctor-card";
 import { JsonLd } from "@/components/json-ld";
@@ -22,7 +23,40 @@ export async function generateMetadata({ params }: PageProps<"/services/[slug]">
   return { title: service.name, description: service.summary };
 }
 
-export default async function ServicePage({ params }: PageProps<"/services/[slug]">) {
+/**
+ * All six services are prerendered in full at build time (generateStaticParams).
+ * params is still awaited inside <Suspense>, as Next.js recommends with Partial
+ * Prefetching: Next.js also builds one generic "App Shell" for this route,
+ * where the slug isn't known yet. That shell shows the skeleton below, and the
+ * shell can be rebuilt at runtime when cached data changes (for example the
+ * clinic notice).
+ */
+export default function ServicePage({ params }: PageProps<"/services/[slug]">) {
+  return (
+    <Suspense fallback={<ServiceSkeleton />}>
+      <ServiceDetails params={params} />
+    </Suspense>
+  );
+}
+
+function ServiceSkeleton() {
+  return (
+    <div aria-busy="true" className="mx-auto max-w-6xl animate-pulse px-4 py-12 sm:px-6">
+      <p className="sr-only">Loading…</p>
+      <div className="h-4 w-40 rounded bg-slate-200" />
+      <div className="mt-6 grid gap-10 lg:grid-cols-3">
+        <div className="space-y-4 lg:col-span-2">
+          <div className="size-14 rounded-2xl bg-slate-200" />
+          <div className="h-10 w-2/3 rounded bg-slate-200" />
+          <div className="h-24 rounded bg-slate-100" />
+        </div>
+        <div className="h-48 rounded-2xl bg-slate-100" />
+      </div>
+    </div>
+  );
+}
+
+async function ServiceDetails({ params }: Pick<PageProps<"/services/[slug]">, "params">) {
   const { slug } = await params;
   const service = getService(slug);
   if (!service) notFound(); // unknown slug -> 404 page

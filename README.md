@@ -11,6 +11,12 @@ doctor profiles and an online appointment booking form.
   404 page.
 - **Embeddable booking widget** for partner websites, built with styled-components and bundled with Webpack.
   See [Booking widget](#booking-widget) below.
+- **Clinic notice with a staff editor:** a short message above every page ("Closed on 2 December"), cached with
+  Next.js 16 Cache Components and refreshed on demand. See [Clinic notice: caching](#clinic-notice-caching).
+- **Security:** a Content Security Policy and other security headers, a signed staff session cookie, a Proxy
+  that guards staff pages, and server-side checks in every Server Action. See [Security](#security).
+- **Error handling:** an error page with "Try again" (`error.tsx`), a last-resort `global-error.tsx`, a loading
+  skeleton (`loading.tsx`) for staff pages, and a custom 404 page.
 - **Static Site Generation (SSG):** pages, including one page per service (`generateStaticParams`),
   are built to static HTML at build time, so they load fast and search engines can read them.
   On the booking page, only the form is rendered per request, because it reads `?service=`, `?date=` and
@@ -83,9 +89,86 @@ Try it at `/partners` (live preview) and `/widget/demo.html` (a made-up partner 
 
 Size: about 253 KB minified, 82 KB compressed (gzip), mostly React and styled-components.
 
+## Clinic notice: caching
+
+Staff can show a short notice above every page of the site, for example holiday hours or a closure. The notice is
+stored as a small JSON file on the server (`.data/clinic-notice.json`), because this project has no database. A
+real clinic would keep it in a database or a CMS; the caching code would stay the same.
+
+**How it is cached**
+
+```ts
+// src/data/notice.ts
+export async function getClinicNotice() {
+  "use cache";            // keep the result, so pages don't read the file on every visit
+  cacheLife("max");       // the notice rarely changes: no timer-based refresh
+  cacheTag("clinic-notice"); // a label, so we can refresh it on demand
+  return readNotice();
+}
+```
+
+The notice sits in the root layout. Because it is cached, it is built into each page's prerendered static shell:
+visitors get it with the first HTML, with no loading state.
+
+**Two ways to refresh it**
+
+| | `updateTag` | `revalidateTag(tag, "max")` |
+| --- | --- | --- |
+| Where | Staff editor, Server Action `saveNotice` (`src/app/staff/actions.ts`) | Webhook, Route Handler `POST /api/revalidate` (`src/app/api/revalidate/route.ts`) |
+| What happens | The cached notice expires at once. The next page load waits for the new notice. | Visitors keep getting the cached notice while a fresh copy is made in the background (stale-while-revalidate). |
+| Why | Read-your-own-writes: staff must see their change straight away. | For changes made outside the app (an edited file today, a CMS later). A short delay is fine, and no visitor waits. |
+
+Checked in a real browser on the production build: after a staff save, the home page showed the new notice on the
+next load. After editing the file and calling the webhook, the first visit still showed the old notice, and the
+next visit showed the new one.
+
+**Webhook**
+
+```bash
+curl -X POST http://localhost:3000/api/revalidate \
+  -H "Authorization: Bearer $REVALIDATE_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"tag":"clinic-notice"}'
+```
+
+It answers 401 without the right secret, and 400 for any tag other than `clinic-notice`, so callers can't wipe
+other caches.
+
+**Rendering notes (Next.js 16 with Partial Prefetching)**
+
+Adding a cached, refreshable notice to the root layout means Next.js now rebuilds page shells at runtime, not only
+at build time. That exposed three things the first build hadn't, all fixed the way the Next.js docs recommend:
+
+- The header reads the current URL (`usePathname`) to highlight the active link. That part is now a small
+  component inside `<Suspense>`, so the rest of the header stays in the static shell even when the URL isn't
+  known yet.
+- The service page reads `params` inside `<Suspense>`. All six services are still prerendered in full; the
+  generic shell for `/services/[slug]` shows a skeleton. A made-up service URL shows the 404 page (status 404
+  for search engines; the very first visit gets the same page marked `noindex`).
+- The booking form and the staff page read the current time (dates, session expiry), so they call
+  `connection()` first. That keeps the time out of any prerender or prefetch.
+
+## Security
+
+| Measure | Where | Why |
+| --- | --- | --- |
+| **Content Security Policy** | `src/lib/security-headers.ts`, applied in `next.config.ts` | Scripts, styles, images, fonts and connections may only come from this site. No plugins (`object-src 'none'`), no framing (`frame-ancestors 'none'`), no changing `<base>`, and forms can only post to this site. |
+| **Why `'unsafe-inline'` for scripts** | same | The pages are prerendered once (static shell). Next.js puts small inline scripts in that HTML. A stricter nonce-based CSP needs a new nonce per request, which means rendering every page per request and giving up the static shell. For a public site with no third-party scripts, we keep static rendering and still block scripts from other domains. |
+| **Zod `jitless` mode** | `src/lib/zod.ts` | Zod normally tests whether `eval` works. The CSP blocks it and the browser reports a violation, so that test is turned off. |
+| **Other headers** | same | `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `X-Frame-Options: DENY` (older browsers), a `Permissions-Policy` that turns off camera, microphone, location and payment, `Strict-Transport-Security`, and no `X-Powered-By`. |
+| **Staff session cookie** | `src/lib/staff-session.ts`, `src/lib/staff-auth.ts` | Signed with HMAC-SHA256 (Web Crypto) and an expiry time, checked in constant time. `httpOnly` (scripts can't read it, so an XSS bug can't steal it), `SameSite=Strict` (not sent on requests from other sites: CSRF), `Secure` in production, and only sent to `/staff`. |
+| **Proxy** (`src/proxy.ts`) | runs before `/staff` pages | A quick early check that sends signed-out visitors to the sign-in page. Public pages and files never go through it. |
+| **Server-side checks** | `requireStaff()` on the staff page, and inside `saveNotice` | Proxy is not the only lock. A Server Action is a public POST endpoint, so it checks the session itself; a matcher change can't silently open it. |
+| **Secrets compared in constant time** | `src/lib/secure-compare.ts` | The staff password and the webhook secret are compared with `timingSafeEqual`, so response times don't reveal partly correct guesses. |
+| **`server-only`** | data, auth and comparison modules | The build fails if a Client Component imports code that reads secrets or files. |
+| **Validation on the server** | Zod schemas in every Server Action and the webhook | Nothing from the browser is trusted. |
+
+Not included, because this is a demo: one shared staff password instead of personal accounts, and no limit on
+sign-in attempts. A real clinic would add both.
+
 ## Testing
 
-Jest and React Testing Library. `npm test` runs 55 tests:
+Jest and React Testing Library. `npm test` runs 93 tests:
 
 - **Booking widget** (`widget/src/*.test.ts(x)`): only open times (afternoons on Fridays), the booking link, the
   `cedarline:continue` event, rendering inside a Shadow DOM with its CSS kept there, waiting until it is near the
@@ -97,6 +180,18 @@ Jest and React Testing Library. `npm test` runs 55 tests:
 - **Booking form** (`src/components/booking-form.test.tsx`): error messages, keyboard focus, Friday times, the
   confirmation, choices filled in from the widget, and what happens when the request fails.
 - **Header** (`src/components/site-header.test.tsx`): the active link and the mobile menu.
+- **Clinic notice** (`src/lib/notice*.test.ts`, `src/components/notice-form.test.tsx`,
+  `src/components/clinic-notice.test.tsx`): the notice rules, saving and reading the file (a broken file means no
+  notice, not a crash), the editor's live preview and messages, and the banner.
+- **Staff Server Actions** (`src/app/staff/actions.test.ts`): wrong passwords, the session cookie settings, refusing
+  callers without a session, `updateTag` after saving, and sign-out.
+- **Webhook** (`src/app/api/revalidate/route.test.ts`): 401 without the secret, 400 for unknown tags, and
+  `revalidateTag(tag, "max")` with the right secret.
+- **Proxy** (`src/proxy.test.ts`): runs only on staff pages, redirects signed-out visitors, and lets signed-in staff
+  through (using `next/experimental/testing/server`).
+- **Sessions and headers** (`src/lib/staff-session.test.ts`, `src/lib/security-headers.test.ts`): expired, forged
+  and malformed tokens are rejected; the CSP and headers are sent on every route.
+- **Error page** (`src/app/error.test.tsx`): "Try again" and the error reference.
 
 A GitHub Actions workflow (`.github/workflows/ci.yml`) runs lint, type checks, tests and the build.
 
@@ -123,8 +218,9 @@ results, not data from real visitors.
 
 ## Tech stack
 
-Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS 4 · Zod · styled-components · Webpack 5 · Jest ·
-React Testing Library · GitHub Actions · lucide-react icons
+Next.js 16 (App Router, Cache Components, Partial Prefetching, Proxy) · React 19 · TypeScript · Tailwind CSS 4 ·
+Zod · styled-components · Webpack 5 · Web Crypto API · Jest · React Testing Library · GitHub Actions ·
+lucide-react icons
 
 ## Project structure
 
@@ -138,9 +234,17 @@ src/
     book/page.tsx            Booking page
     book/actions.ts          Server Action that validates and accepts a booking request
     partners/page.tsx        For Partners: embed code and a live preview of the widget
+    staff/                   Staff sign-in and the notice editor (loading.tsx, actions.ts)
+    api/revalidate/route.ts  Webhook that refreshes the cached notice
+    error.tsx                Error page with "Try again"
+    global-error.tsx         Last-resort error page if the root layout fails
     not-found.tsx            Custom 404 page
-  components/                Reusable UI: header, footer, cards, booking form
-  data/                      Clinic details, services and doctors
+  proxy.ts                   Sends signed-out visitors away from staff pages
+  components/                Reusable UI: header, footer, cards, booking form, notice banner and editor
+  data/                      Clinic details, services, doctors, and the cached notice (notice.ts)
+  lib/security-headers.ts    Content Security Policy and other security headers
+  lib/staff-session.ts       Signed session tokens (Web Crypto)
+  lib/staff-auth.ts          Staff sign-in and session checks (server only)
   lib/booking.ts             Booking rules (Zod schema) shared by the browser and the server
   lib/slots.ts               Opening rules (time slots, Fridays, 60-day window) shared with the widget
   lib/structured-data.ts     JSON-LD for the clinic, services and breadcrumbs
@@ -158,7 +262,8 @@ widget/
 
 ```bash
 npm install
-npm run dev          # http://localhost:3000 (builds the widget first)
+cp .env.example .env.local   # then fill in the staff password and the two secrets
+npm run dev          # http://localhost:3000 (builds the widget first); staff editor at /staff
 npm run dev:widget   # widget dev server with the demo page: http://localhost:3001/demo.html
 npm run build        # production build: the widget (Webpack), then the site (Next.js)
 npm test             # all tests

@@ -1,6 +1,6 @@
 "use server";
 
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { getService } from "@/data/services";
 import { bookingSchema, type BookingFieldErrors, type BookingInput } from "@/lib/booking";
 
