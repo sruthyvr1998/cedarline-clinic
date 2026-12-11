@@ -3,7 +3,8 @@
  *
  * Content Security Policy: the browser only runs scripts and loads styles,
  * images, fonts and connections from this site, never from another domain,
- * and other sites can't put our pages in a frame.
+ * and other sites can't put our pages in a frame. The one exception is the
+ * OpenStreetMap map on the contact page, allowed only as a frame (frame-src).
  *
  * Why 'unsafe-inline' for scripts: our pages are prerendered once at build time
  * (static shell / Partial Prerendering), and Next.js puts small inline scripts
@@ -23,6 +24,8 @@ export function contentSecurityPolicy(isDev: boolean): string {
     "img-src 'self' blob: data:",
     "font-src 'self'",
     "connect-src 'self'",
+    // The contact page map. It runs in its own frame, so its scripts can't touch our page.
+    "frame-src https://www.openstreetmap.org",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

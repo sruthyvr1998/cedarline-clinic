@@ -18,7 +18,7 @@ export default async function ServicesPage() {
   const [locale, t] = await Promise.all([getLocale(), getTranslations("ServicesPage")]);
   return (
     <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
-      <SectionHeading eyebrow={t("eyebrow")} title={t("title")} intro={t("intro")} />
+      <SectionHeading level={1} eyebrow={t("eyebrow")} title={t("title")} intro={t("intro")} />
       <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
         {getServices(locale).map((service) => (
           <ServiceCard key={service.slug} service={service} />

@@ -8,7 +8,9 @@ it("only allows this site's own scripts, and blocks frames, plugins and outside 
   expect(csp).toContain("object-src 'none'");
   expect(csp).toContain("base-uri 'self'");
   expect(csp).toContain("form-action 'self'");
-  expect(csp).not.toMatch(/https?:/); // no other domains anywhere in the policy
+  // The only other domain anywhere in the policy: the OpenStreetMap map, and only as a frame.
+  expect(csp.match(/https?:\/\/[^\s;]+/g)).toEqual(["https://www.openstreetmap.org"]);
+  expect(csp).toContain("frame-src https://www.openstreetmap.org");
 });
 
 it("allows eval() only in development", () => {

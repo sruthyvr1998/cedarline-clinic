@@ -2,13 +2,15 @@ import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { CalendarCheck, CircleCheck, Clock, Wallet } from "lucide-react";
+import { CalendarCheck, CircleCheck, Clock, MessageCircle, Phone, Wallet } from "lucide-react";
 import { DoctorCard } from "@/components/doctor-card";
 import { JsonLd } from "@/components/json-ld";
 import { ServiceIcon } from "@/components/service-icon";
+import { clinic, getClinic } from "@/data/clinic";
 import { getDoctorsForService } from "@/data/doctors";
 import { getService, serviceSlugs } from "@/data/services";
 import { Link } from "@/i18n/navigation";
+import { phoneHref, whatsappHref } from "@/lib/contact-links";
 import { alternatesFor } from "@/lib/seo";
 import { serviceBreadcrumbJsonLd, serviceJsonLd } from "@/lib/structured-data";
 
@@ -65,9 +67,21 @@ function ServiceSkeleton({ loadingLabel }: { loadingLabel: string }) {
 }
 
 async function ServiceDetails({ params }: Pick<PageProps<"/[locale]/services/[slug]">, "params">) {
-  const [{ slug }, locale, t] = await Promise.all([params, getLocale(), getTranslations("ServicePage")]);
+  const [{ slug }, locale, t, tWhatsApp, tCommon] = await Promise.all([
+    params,
+    getLocale(),
+    getTranslations("ServicePage"),
+    getTranslations("WhatsApp"),
+    getTranslations("Common"),
+  ]);
   const service = getService(slug, locale);
   if (!service) notFound(); // unknown slug -> 404 page
+
+  // The WhatsApp chat opens with a question about this service already typed in.
+  const askOnWhatsApp = whatsappHref(
+    clinic.whatsapp,
+    tWhatsApp("serviceMessage", { clinic: getClinic(locale).name, service: service.name }),
+  );
 
   const serviceDoctors = getDoctorsForService(service.slug, locale);
 
@@ -123,6 +137,24 @@ async function ServiceDetails({ params }: Pick<PageProps<"/[locale]/services/[sl
           >
             <CalendarCheck className="size-5" aria-hidden="true" /> {t("bookThis")}
           </Link>
+          <p className="mt-6 border-t border-slate-200 pt-4 text-sm font-medium text-slate-700">{t("questions")}</p>
+          <div className="mt-3 grid grid-cols-2 gap-2 text-sm font-semibold">
+            <a
+              href={askOnWhatsApp}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center justify-center gap-2 rounded-full border border-brand-600 px-3 py-2 text-brand-700 transition hover:bg-white"
+            >
+              <MessageCircle className="size-4" aria-hidden="true" /> {t("askOnWhatsApp")}
+              <span className="sr-only"> {tCommon("newTab")}</span>
+            </a>
+            <a
+              href={phoneHref(clinic.phone)}
+              className="flex items-center justify-center gap-2 rounded-full border border-brand-600 px-3 py-2 text-brand-700 transition hover:bg-white"
+            >
+              <Phone className="size-4" aria-hidden="true" /> {t("call")}
+            </a>
+          </div>
         </aside>
       </div>
 

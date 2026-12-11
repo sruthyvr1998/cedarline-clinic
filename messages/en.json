@@ -12,7 +12,9 @@
     "partnersTitle": "Booking Widget for Partners",
     "partnersDescription": "Add Cedarline Clinic appointment booking to your own website with one element and one script tag.",
     "serviceNotFound": "Service not found",
-    "notFoundTitle": "Page not found"
+    "notFoundTitle": "Page not found",
+    "contactTitle": "Contact Us",
+    "contactDescription": "Call, WhatsApp or visit Cedarline Clinic on Al Wasl Road, Jumeirah, Dubai. Opening hours, map and directions."
   },
   "Common": {
     "skipToContent": "Skip to content",
@@ -22,7 +24,8 @@
     "days": {
       "satThu": "Saturday – Thursday",
       "fri": "Friday"
-    }
+    },
+    "newTab": "(opens in a new tab)"
   },
   "Header": {
     "mainNav": "Main",
@@ -32,12 +35,20 @@
     "bookAppointment": "Book appointment",
     "openMenu": "Open menu",
     "closeMenu": "Close menu",
-    "switchLanguage": "العربية"
+    "switchLanguage": "العربية",
+    "contact": "Contact",
+    "callUs": "Call us"
   },
   "Footer": {
     "partnersLink": "Booking widget for partners",
     "services": "Services",
-    "demoNote": "Demo project: {name} is not a real clinic, and booking requests are not saved or sent to anyone."
+    "demoNote": "Demo project: {name} is not a real clinic, and booking requests are not saved or sent to anyone.",
+    "contactLink": "Contact and directions"
+  },
+  "WhatsApp": {
+    "label": "Chat on WhatsApp",
+    "message": "Hello {clinic}, I'd like to ask about an appointment.",
+    "serviceMessage": "Hello {clinic}, I have a question about {service}."
   },
   "Home": {
     "heroTitle": "Caring for your family, close to home",
@@ -85,7 +96,10 @@
     "price": "Price",
     "fromPrice": "From AED {price}",
     "bookThis": "Book this service",
-    "whoYoullSee": "Who you'll see"
+    "whoYoullSee": "Who you'll see",
+    "questions": "Have a question first?",
+    "askOnWhatsApp": "Ask on WhatsApp",
+    "call": "Call us"
   },
   "DoctorsPage": {
     "eyebrow": "Our team",
@@ -107,7 +121,8 @@
       "call": "Our reception team calls you to confirm the time.",
       "visit": "Come in 10 minutes early with your Emirates ID and insurance card."
     },
-    "preferToCall": "Prefer to call?"
+    "preferToCall": "Prefer to call?",
+    "orWhatsApp": "Or message us on WhatsApp"
   },
   "BookingForm": {
     "fullName": "Full name",
@@ -150,6 +165,24 @@
       "notesLong": "Please keep notes under 500 characters.",
       "consentRequired": "Please agree so our team can contact you about this appointment."
     }
+  },
+  "Contact": {
+    "eyebrow": "Contact",
+    "title": "We're here to help",
+    "intro": "Call us, send a WhatsApp message or visit the clinic on Al Wasl Road.",
+    "call": "Call us",
+    "callHint": "For appointments and questions during opening hours.",
+    "whatsapp": "WhatsApp",
+    "whatsappLink": "Start a chat",
+    "whatsappHint": "Message us any time. We reply during opening hours.",
+    "email": "Email",
+    "emailHint": "For reports, insurance questions and anything that isn't urgent.",
+    "visit": "Visit us",
+    "directions": "Get directions",
+    "largerMap": "Open a larger map",
+    "mapTitle": "Map showing {clinic} on Al Wasl Road, Jumeirah",
+    "emergency": "In a medical emergency, call <phone>998</phone> for an ambulance.",
+    "bookOnline": "Prefer to book online?"
   },
   "Partners": {
     "eyebrow": "For partners",

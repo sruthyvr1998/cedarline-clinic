@@ -3,6 +3,8 @@ import { Clock, Mail, MapPin, Phone } from "lucide-react";
 import { getClinic } from "@/data/clinic";
 import { getServices } from "@/data/services";
 import { Link } from "@/i18n/navigation";
+import { PhoneLink } from "@/components/phone-link";
+import { emailHref } from "@/lib/contact-links";
 import { getOpeningHours } from "@/lib/opening-hours";
 
 export async function SiteFooter() {
@@ -26,16 +28,27 @@ export async function SiteFooter() {
             </li>
             <li className="flex gap-2">
               <Phone className="size-4 shrink-0 translate-y-0.5" aria-hidden="true" />
-              {/* Keeps "+971 4 000 0000" in this order on Arabic (right-to-left) pages. */}
-              <span dir="ltr">{clinic.phone}</span>
+              <PhoneLink phone={clinic.phone} className="hover:text-brand-700" />
             </li>
             <li className="flex gap-2">
-              <Mail className="size-4 shrink-0 translate-y-0.5" aria-hidden="true" /> {clinic.email}
+              <Mail className="size-4 shrink-0 translate-y-0.5" aria-hidden="true" />
+              <a href={emailHref(clinic.email)} dir="ltr" className="hover:text-brand-700">
+                {clinic.email}
+              </a>
             </li>
           </ul>
-          <Link href="/partners" className="mt-4 inline-block text-sm font-medium text-brand-700 hover:text-brand-800">
-            {t("partnersLink")}
-          </Link>
+          <ul className="mt-4 space-y-2 text-sm font-medium">
+            <li>
+              <Link href="/contact" className="text-brand-700 hover:text-brand-800">
+                {t("contactLink")}
+              </Link>
+            </li>
+            <li>
+              <Link href="/partners" className="text-brand-700 hover:text-brand-800">
+                {t("partnersLink")}
+              </Link>
+            </li>
+          </ul>
         </div>
 
         <div>
@@ -65,7 +78,8 @@ export async function SiteFooter() {
           </dl>
         </div>
       </div>
-      <p className="border-t border-slate-200 px-4 py-4 text-center text-sm text-slate-600">
+      {/* Extra space at the bottom on phones, so the floating WhatsApp button doesn't cover this line. */}
+      <p className="border-t border-slate-200 px-4 pt-4 pb-24 text-center text-sm text-slate-600 sm:pb-4">
         {t("demoNote", { name: clinic.name })}
       </p>
     </footer>

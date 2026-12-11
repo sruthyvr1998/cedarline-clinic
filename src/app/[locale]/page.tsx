@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
 import { ArrowRight, CalendarCheck, Clock, Languages, Phone, ShieldCheck } from "lucide-react";
 import { DoctorCard } from "@/components/doctor-card";
+import { PhoneLink } from "@/components/phone-link";
 import { JsonLd } from "@/components/json-ld";
 import { SectionHeading } from "@/components/section-heading";
 import { ServiceCard } from "@/components/service-card";
@@ -78,7 +79,8 @@ export default async function HomePage() {
               ))}
             </dl>
             <p className="mt-4 flex items-center gap-2 text-slate-700">
-              <Phone className="size-5 text-brand-600" aria-hidden="true" /> <span dir="ltr">{clinic.phone}</span>
+              <Phone className="size-5 text-brand-600" aria-hidden="true" />
+              <PhoneLink phone={clinic.phone} className="font-medium hover:text-brand-700" />
             </p>
           </div>
         </div>

@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { useEffect } from "react";
 import { clinic } from "@/data/clinic";
 import { Link } from "@/i18n/navigation";
+import { phoneHref } from "@/lib/contact-links";
 
 /**
  * Shown when a page throws an error while rendering. The header and footer stay,
@@ -28,7 +29,14 @@ export default function ErrorPage({ error, retry }: { error: unknown; retry: () 
       <p className="text-sm font-semibold uppercase tracking-wide text-brand-700 rtl:tracking-normal">{t("label")}</p>
       <h1 className="mt-2 text-3xl font-bold text-slate-900">{t("title")}</h1>
       <p className="mt-3 text-slate-600">
-        {t.rich("text", { number: clinic.phone, phone: (chunks) => <span dir="ltr">{chunks}</span> })}
+        {t.rich("text", {
+          number: clinic.phone,
+          phone: (chunks) => (
+            <a href={phoneHref(clinic.phone)} dir="ltr" className="font-medium text-brand-700 underline">
+              {chunks}
+            </a>
+          ),
+        })}
       </p>
       <div className="mt-8 flex flex-wrap justify-center gap-3">
         <button

@@ -5,7 +5,11 @@ import type { Locale, Localized } from "@/i18n/locales";
 /** Details that are the same in every language. */
 export const clinic = {
   phone: "+971 4 000 0000",
+  // WhatsApp needs a mobile number. Like the phone number, it's made up (all zeros), so nobody real gets messages.
+  whatsapp: "+971 50 000 0000",
   email: "care@cedarline.example",
+  // A point on Al Wasl Road (Jumeirah 2) for the map and directions. The clinic itself is fictional.
+  location: { latitude: 25.1907, longitude: 55.2424 },
   url: "https://cedarline.example", // placeholder: change it to the real domain when the site is deployed
   hours: [
     // "days" is a key in the messages files (Common.days); the other fields are also used for structured data.

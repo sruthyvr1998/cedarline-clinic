@@ -2,12 +2,14 @@ import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { Clock, Phone } from "lucide-react";
+import { Clock, MessageCircle, Phone } from "lucide-react";
 import { BookingForm } from "@/components/booking-form";
+import { PhoneLink } from "@/components/phone-link";
 import { getClinic } from "@/data/clinic";
 import { getServices } from "@/data/services";
 import type { Locale } from "@/i18n/locales";
 import { bookingDefaultsFromUrl } from "@/lib/booking";
+import { whatsappHref } from "@/lib/contact-links";
 import { getOpeningHours } from "@/lib/opening-hours";
 import { alternatesFor } from "@/lib/seo";
 
@@ -23,10 +25,11 @@ export async function generateMetadata(): Promise<Metadata> {
 const steps = ["send", "call", "visit"] as const;
 
 export default async function BookPage({ searchParams }: PageProps<"/[locale]/book">) {
-  const [locale, t, tCommon, hours] = await Promise.all([
+  const [locale, t, tCommon, tWhatsApp, hours] = await Promise.all([
     getLocale(),
     getTranslations("BookPage"),
     getTranslations("Common"),
+    getTranslations("WhatsApp"),
     getOpeningHours(),
   ]);
   const clinic = getClinic(locale);
@@ -67,9 +70,24 @@ export default async function BookPage({ searchParams }: PageProps<"/[locale]/bo
               ))}
             </dl>
           </div>
-          <p className="flex items-center gap-2 text-slate-700">
-            <Phone className="size-4" aria-hidden="true" /> {t("preferToCall")} <span dir="ltr">{clinic.phone}</span>
-          </p>
+          <div className="space-y-2 text-slate-700">
+            <p className="flex flex-wrap items-center gap-2">
+              <Phone className="size-4" aria-hidden="true" /> {t("preferToCall")}
+              <PhoneLink phone={clinic.phone} className="font-medium text-brand-700 hover:text-brand-800" />
+            </p>
+            <p className="flex items-center gap-2">
+              <MessageCircle className="size-4" aria-hidden="true" />
+              <a
+                href={whatsappHref(clinic.whatsapp, tWhatsApp("message", { clinic: clinic.name }))}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-brand-700 hover:text-brand-800"
+              >
+                {t("orWhatsApp")}
+                <span className="sr-only"> {tCommon("newTab")}</span>
+              </a>
+            </p>
+          </div>
         </aside>
       </div>
     </div>

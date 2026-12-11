@@ -4,6 +4,7 @@ import { getLocale, getMessages, getTranslations } from "next-intl/server";
 import { ClinicNotice } from "@/components/clinic-notice";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
+import { WhatsAppButton } from "@/components/whatsapp-button";
 import { clinic, getClinic } from "@/data/clinic";
 import { directionOf, locales } from "@/i18n/locales";
 import { cairo, geistSans } from "../fonts";
@@ -33,6 +34,8 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function LocaleLayout({ children }: LayoutProps<"/[locale]">) {
   const [locale, t, messages] = await Promise.all([getLocale(), getTranslations("Common"), getMessages()]);
 
+  const clinicName = getClinic(locale).name;
+
   return (
     <html
       lang={locale}
@@ -51,11 +54,12 @@ export default async function LocaleLayout({ children }: LayoutProps<"/[locale]"
             {t("skipToContent")}
           </a>
           <ClinicNotice />
-          <SiteHeader clinicName={getClinic(locale).name} />
+          <SiteHeader clinicName={clinicName} />
           <main id="main" className="flex-1">
             {children}
           </main>
           <SiteFooter />
+          <WhatsAppButton clinicName={clinicName} />
         </NextIntlClientProvider>
       </body>
     </html>

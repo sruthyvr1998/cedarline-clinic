@@ -32,6 +32,15 @@ it("opens and closes the mobile menu", async () => {
   expect(screen.getAllByRole("link", { name: "Doctors" })).toHaveLength(1);
 });
 
+it("links to the contact page, and offers a one-tap call in the mobile menu", async () => {
+  const user = userEvent.setup();
+  renderWithIntl(<SiteHeader clinicName="Cedarline Clinic" />);
+  expect(screen.getByRole("link", { name: "Contact" })).toHaveAttribute("href", "/contact");
+
+  await user.click(screen.getByRole("button", { name: "Open menu" }));
+  expect(screen.getByRole("link", { name: "Call us" })).toHaveAttribute("href", "tel:+97140000000");
+});
+
 it("links to the same page in Arabic", () => {
   renderWithIntl(<SiteHeader clinicName="Cedarline Clinic" />);
   // One link for desktop and one for mobile.

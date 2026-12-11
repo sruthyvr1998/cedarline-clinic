@@ -2,6 +2,7 @@ import { clinic, getClinic } from "@/data/clinic";
 import type { Service } from "@/data/services";
 import type { Locale } from "@/i18n/locales";
 import { getPathname } from "@/i18n/navigation";
+import { largerMapUrl } from "@/lib/contact-links";
 
 // Builds the JSON-LD objects from the same data files the pages use,
 // so what search engines read always matches what visitors see, in the page's language.
@@ -13,7 +14,7 @@ function absoluteUrl(locale: Locale, href: string): string {
   return new URL(getPathname({ locale, href }), clinic.url).toString();
 }
 
-/** Home page: who the clinic is, where it is and when it is open. */
+/** Home and contact pages: who the clinic is, where it is, how to reach it and when it is open. */
 export function clinicJsonLd(locale: Locale) {
   const details = getClinic(locale);
   return {
@@ -31,6 +32,8 @@ export function clinicJsonLd(locale: Locale) {
       addressLocality: details.city,
       addressCountry: "AE",
     },
+    geo: { "@type": "GeoCoordinates", latitude: clinic.location.latitude, longitude: clinic.location.longitude },
+    hasMap: largerMapUrl(clinic.location),
     openingHoursSpecification: clinic.hours.map((row) => ({
       "@type": "OpeningHoursSpecification",
       dayOfWeek: row.dayOfWeek,

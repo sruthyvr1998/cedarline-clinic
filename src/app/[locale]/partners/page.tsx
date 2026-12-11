@@ -23,7 +23,7 @@ export default async function PartnersPage() {
   const t = await getTranslations("Partners");
   return (
     <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
-      <SectionHeading eyebrow={t("eyebrow")} title={t("title")} intro={t("intro")} />
+      <SectionHeading level={1} eyebrow={t("eyebrow")} title={t("title")} intro={t("intro")} />
 
       <div className="mt-10 grid gap-10 lg:grid-cols-2">
         <div className="space-y-8">

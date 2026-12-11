@@ -7,8 +7,15 @@ doctor profiles and an online appointment booking form.
 
 ## Features
 
-- **Pages:** Home, Services, a page for each service, Doctors, Book an Appointment, For Partners, and a custom
-  404 page.
+- **Pages:** Home, Services, a page for each service, Doctors, Book an Appointment, Contact, For Partners, and a
+  custom 404 page.
+- **Contact options (all free, no API keys):**
+  - a floating WhatsApp button on every page that opens a chat with a message already typed in the page's language
+    (on a service page: "I have a question about Dental Care");
+  - click-to-call: every phone number is a `tel:` link, and the mobile menu has a "Call us" button;
+  - a Contact page with an OpenStreetMap map, "Get directions" (Google Maps), email, opening hours and the UAE
+    ambulance number;
+  - the clinic's map location in the JSON-LD (`geo`, `hasMap`) for local search.
 - **English and Arabic:** every public page in both languages, with a right-to-left layout, an Arabic font, and
   dates, times and plurals written the Arabic way. See [English and Arabic](#english-and-arabic).
 - **Embeddable booking widget** for partner websites, built with styled-components and bundled with Webpack.
@@ -35,8 +42,9 @@ doctor profiles and an online appointment booking form.
   - Pre-selects the service when you come from a service page (`/book?service=dental-care`), and the service,
     date and time when you come from the booking widget. The server ignores any value that is unknown, in the
     past or closed, so an edited link still opens a working form.
-- **Accessibility:** labels on every field, errors linked with `aria-describedby`, a skip link,
-  `aria-current` on the active menu link, and keyboard-friendly navigation.
+- **Accessibility:** one `<h1>` per page, labels on every field, errors linked with `aria-describedby`, a skip
+  link, `aria-current` on the active menu link, keyboard-friendly navigation, and links that open a new tab say so
+  to screen readers.
 - **Mobile-first, responsive design** with Tailwind CSS and brand colour tokens defined in `globals.css`.
 
 ## Booking widget
@@ -220,7 +228,8 @@ widget, which partner sites embed in their own pages.
 
 | Measure | Where | Why |
 | --- | --- | --- |
-| **Content Security Policy** | `src/lib/security-headers.ts`, applied in `next.config.ts` | Scripts, styles, images, fonts and connections may only come from this site. No plugins (`object-src 'none'`), no framing (`frame-ancestors 'none'`), no changing `<base>`, and forms can only post to this site. |
+| **Content Security Policy** | `src/lib/security-headers.ts`, applied in `next.config.ts` | Scripts, styles, images, fonts and connections may only come from this site. No plugins (`object-src 'none'`), no framing (`frame-ancestors 'none'`), no changing `<base>`, and forms can only post to this site. The one outside domain is the contact page map: `frame-src https://www.openstreetmap.org`. |
+| **The map frame** | `src/app/[locale]/contact/page.tsx` | The map runs in a sandboxed `<iframe>` (scripts and new tabs only), so it can't touch our page. It loads lazily, only when it's near the screen. |
 | **Why `'unsafe-inline'` for scripts** | same | The pages are prerendered once (static shell). Next.js puts small inline scripts in that HTML. A stricter nonce-based CSP needs a new nonce per request, which means rendering every page per request and giving up the static shell. For a public site with no third-party scripts, we keep static rendering and still block scripts from other domains. |
 | **Zod `jitless` mode** | `src/lib/zod.ts` | Zod normally tests whether `eval` works. The CSP blocks it and the browser reports a violation, so that test is turned off. |
 | **Other headers** | same | `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `X-Frame-Options: DENY` (older browsers), a `Permissions-Policy` that turns off camera, microphone, location and payment, `Strict-Transport-Security`, and no `X-Powered-By`. |
@@ -236,7 +245,7 @@ sign-in attempts. A real clinic would add both.
 
 ## Testing
 
-Jest and React Testing Library. `npm test` runs 113 tests:
+Jest and React Testing Library. `npm test` runs 124 tests:
 
 - **Booking widget** (`widget/src/*.test.ts(x)`): only open times (afternoons on Fridays), the booking link, the
   `cedarline:continue` event, rendering inside a Shadow DOM with its CSS kept there, waiting until it is near the
@@ -248,8 +257,11 @@ Jest and React Testing Library. `npm test` runs 113 tests:
 - **Booking form** (`src/components/booking-form.test.tsx`): error messages, keyboard focus, Friday times, the
   confirmation, choices filled in from the widget, what happens when the request fails, and the Arabic version
   (labels, errors, "2:00 م", phone and email typed left to right).
-- **Header** (`src/components/site-header.test.tsx`): the active link, the mobile menu, and the link to the same
-  page in the other language.
+- **Header** (`src/components/site-header.test.tsx`): the active link, the mobile menu (with its "Call us"
+  button), the Contact link, and the link to the same page in the other language.
+- **Contact links** (`src/lib/contact-links.test.ts`, `src/components/whatsapp-button.test.tsx`): `tel:` and
+  `mailto:` links, the WhatsApp link and its typed-in message (English and Arabic), and the map and directions
+  links.
 - **Translations** (`src/i18n/messages.test.ts`): English and Arabic have the same keys and placeholders, phone
   examples stay left to right, and every booking error has a message.
 - **Clinic notice** (`src/lib/notice*.test.ts`, `src/components/notice-form.test.tsx`,
@@ -264,7 +276,8 @@ Jest and React Testing Library. `npm test` runs 113 tests:
   staff through (using `next/experimental/testing/server`).
 - **Sessions and headers** (`src/lib/staff-session.test.ts`, `src/lib/security-headers.test.ts`): expired, forged
   and malformed tokens are rejected; the CSP and headers are sent on every route.
-- **Error page** (`src/app/[locale]/error.test.tsx`): "Try again", the error reference, and the Arabic version.
+- **Error page** (`src/app/[locale]/error.test.tsx`): "Try again", the error reference, the phone number as a
+  call link, and the Arabic version.
 
 A GitHub Actions workflow (`.github/workflows/ci.yml`) runs lint, type checks, tests and the build.
 
@@ -310,6 +323,7 @@ src/
       doctors/page.tsx       Doctors
       book/page.tsx          Booking page
       book/actions.ts        Server Action that validates and accepts a booking request
+      contact/page.tsx       Contact: call, WhatsApp, email, directions, opening hours and the map
       partners/page.tsx      For Partners: embed code and a live preview of the widget
       error.tsx              Error page with "Try again"
       not-found.tsx          Custom 404 page in the page's language
@@ -323,6 +337,9 @@ src/
   proxy.ts                   Picks the language for public pages; sends signed-out visitors away from staff pages
   components/                Reusable UI: header, footer, cards, booking form, notice banner and editor
   data/                      Clinic details, services, doctors (both languages), and the cached notice (notice.ts)
+  components/whatsapp-button.tsx  The floating WhatsApp button
+  components/phone-link.tsx  A phone number that starts a call when tapped
+  lib/contact-links.ts       tel:, mailto:, WhatsApp, map and directions links
   lib/intl.ts                Dates, times, language names and lists for each language (Intl)
   lib/seo.ts                 Canonical and hreflang links
   lib/security-headers.ts    Content Security Policy and other security headers

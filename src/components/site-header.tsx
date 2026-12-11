@@ -2,14 +2,17 @@
 
 import { useLocale, useTranslations } from "next-intl";
 import { Suspense, useState } from "react";
-import { Menu, Stethoscope, X } from "lucide-react";
+import { Menu, Phone, Stethoscope, X } from "lucide-react";
+import { clinic } from "@/data/clinic";
 import type { Locale } from "@/i18n/locales";
 import { Link, getPathname, usePathname } from "@/i18n/navigation";
+import { phoneHref } from "@/lib/contact-links";
 
 const links = [
   { href: "/", label: "home" },
   { href: "/services", label: "services" },
   { href: "/doctors", label: "doctors" },
+  { href: "/contact", label: "contact" },
 ] as const;
 
 const styles = {
@@ -164,6 +167,13 @@ export function SiteHeader({ clinicName }: { clinicName: string }) {
           >
             {t("bookAppointment")}
           </Link>
+          {/* On a phone, one tap starts the call. */}
+          <a
+            href={phoneHref(clinic.phone)}
+            className="mt-2 flex items-center justify-center gap-2 rounded-full border border-brand-600 px-4 py-2.5 font-semibold text-brand-700"
+          >
+            <Phone className="size-4" aria-hidden="true" /> {t("callUs")}
+          </a>
         </div>
       )}
     </header>

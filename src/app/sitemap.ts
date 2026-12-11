@@ -4,7 +4,7 @@ import { serviceSlugs } from "@/data/services";
 import { defaultLocale, locales } from "@/i18n/locales";
 import { getPathname } from "@/i18n/navigation";
 
-const pages = ["/", "/services", ...serviceSlugs.map((slug) => `/services/${slug}`), "/doctors", "/book", "/partners"];
+const pages = ["/", "/services", ...serviceSlugs.map((slug) => `/services/${slug}`), "/doctors", "/book", "/contact", "/partners"];
 
 function absoluteUrl(locale: (typeof locales)[number], href: string): string {
   return new URL(getPathname({ locale, href }), clinic.url).toString();

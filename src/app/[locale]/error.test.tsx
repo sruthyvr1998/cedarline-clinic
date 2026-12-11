@@ -39,5 +39,7 @@ it("speaks Arabic on Arabic pages, keeping the phone number left to right", () =
   renderWithIntl(<ErrorPage error={new Error("boom")} retry={() => {}} />, { locale: "ar" });
   expect(screen.getByRole("heading", { name: "حدث خطأ ما" })).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "الرئيسية" })).toHaveAttribute("href", "/ar");
-  expect(screen.getByText("+971 4 000 0000")).toHaveAttribute("dir", "ltr");
+  const phone = screen.getByRole("link", { name: "+971 4 000 0000" });
+  expect(phone).toHaveAttribute("dir", "ltr");
+  expect(phone).toHaveAttribute("href", "tel:+97140000000"); // one tap calls the clinic
 });
