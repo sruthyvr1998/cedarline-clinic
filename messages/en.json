@@ -1,0 +1,200 @@
+{
+  "Metadata": {
+    "siteTitle": "Cedarline Clinic | Family Healthcare in Dubai",
+    "titleTemplate": "%s | Cedarline Clinic",
+    "siteDescription": "Cedarline Clinic offers general medicine, pediatrics, dermatology, dental care, physiotherapy and women's health in Jumeirah, Dubai. Book your appointment online.",
+    "servicesTitle": "Our Services",
+    "servicesDescription": "General medicine, pediatrics, dermatology, dental care, physiotherapy and women's health at Cedarline Clinic, Dubai.",
+    "doctorsTitle": "Our Doctors",
+    "doctorsDescription": "Meet the doctors and specialists at Cedarline Clinic in Jumeirah, Dubai.",
+    "bookTitle": "Book an Appointment",
+    "bookDescription": "Request an appointment at Cedarline Clinic, Dubai. Our team will call you to confirm.",
+    "partnersTitle": "Booking Widget for Partners",
+    "partnersDescription": "Add Cedarline Clinic appointment booking to your own website with one element and one script tag.",
+    "serviceNotFound": "Service not found",
+    "notFoundTitle": "Page not found"
+  },
+  "Common": {
+    "skipToContent": "Skip to content",
+    "bookAppointment": "Book an appointment",
+    "openingHours": "Opening hours",
+    "hoursRange": "{opens} – {closes}",
+    "days": {
+      "satThu": "Saturday – Thursday",
+      "fri": "Friday"
+    }
+  },
+  "Header": {
+    "mainNav": "Main",
+    "home": "Home",
+    "services": "Services",
+    "doctors": "Doctors",
+    "bookAppointment": "Book appointment",
+    "openMenu": "Open menu",
+    "closeMenu": "Close menu",
+    "switchLanguage": "العربية"
+  },
+  "Footer": {
+    "partnersLink": "Booking widget for partners",
+    "services": "Services",
+    "demoNote": "Demo project: {name} is not a real clinic, and booking requests are not saved or sent to anyone."
+  },
+  "Home": {
+    "heroTitle": "Caring for your family, close to home",
+    "heroText": "From everyday check-ups to specialist care, Cedarline Clinic brings experienced doctors together under one roof in Jumeirah, Dubai.",
+    "viewServices": "View our services",
+    "highlights": {
+      "sameWeek": {
+        "title": "Same-week appointments",
+        "text": "Book online in a minute and see a doctor within the week."
+      },
+      "languages": {
+        "title": "Doctors who speak your language",
+        "text": "Our team speaks English, Arabic, Hindi, Malayalam and more."
+      },
+      "insurance": {
+        "title": "Insurance-friendly",
+        "text": "Direct billing with major health insurance networks in the UAE."
+      }
+    },
+    "servicesEyebrow": "Our services",
+    "servicesTitle": "Care for every stage of life",
+    "servicesIntro": "Choose a service to see what's included, who you'll see and how long the visit takes.",
+    "teamEyebrow": "Our team",
+    "teamTitle": "Meet some of our doctors",
+    "seeAllDoctors": "See all doctors",
+    "ctaTitle": "Ready to see a doctor?",
+    "ctaText": "Request an appointment online and our team will confirm it by phone."
+  },
+  "ServicesPage": {
+    "eyebrow": "Our services",
+    "title": "Healthcare for the whole family",
+    "intro": "Everything we offer, with prices and visit times so you know what to expect."
+  },
+  "ServiceCard": {
+    "priceAndLength": "From AED {price} · {minutes} min",
+    "learnMore": "Learn more"
+  },
+  "ServicePage": {
+    "breadcrumbLabel": "Breadcrumb",
+    "services": "Services",
+    "loading": "Loading…",
+    "included": "What's included",
+    "visitLength": "Visit length",
+    "aboutMinutes": "About {minutes} minutes",
+    "price": "Price",
+    "fromPrice": "From AED {price}",
+    "bookThis": "Book this service",
+    "whoYoullSee": "Who you'll see"
+  },
+  "DoctorsPage": {
+    "eyebrow": "Our team",
+    "title": "Meet our doctors",
+    "intro": "Experienced doctors and specialists who take time to listen, in the language you're most comfortable with."
+  },
+  "DoctorCard": {
+    "service": "Service:",
+    "experience": "Experience:",
+    "years": "{years, plural, one {# year} other {# years}}",
+    "languages": "Languages:"
+  },
+  "BookPage": {
+    "title": "Book an appointment",
+    "intro": "Tell us when you'd like to come in and we'll call you to confirm.",
+    "nextTitle": "What happens next",
+    "steps": {
+      "send": "Send your request using this form.",
+      "call": "Our reception team calls you to confirm the time.",
+      "visit": "Come in 10 minutes early with your Emirates ID and insurance card."
+    },
+    "preferToCall": "Prefer to call?"
+  },
+  "BookingForm": {
+    "fullName": "Full name",
+    "phone": "Mobile number",
+    "phoneHint": "UAE mobile, e.g. 050 123 4567",
+    "email": "Email",
+    "service": "Service",
+    "chooseService": "Choose a service",
+    "date": "Preferred date",
+    "dateHint": "Up to {days} days ahead",
+    "time": "Preferred time",
+    "timeHint": "Fridays from {time}",
+    "chooseTime": "Choose a time",
+    "notes": "Notes (optional)",
+    "notesCount": "{count}/{max}",
+    "notesPlaceholder": "Anything we should know before your visit?",
+    "consent": "I agree that {clinic} may contact me by phone or email about this appointment.",
+    "submit": "Request appointment",
+    "sending": "Sending request…",
+    "checkFields": "Please check the highlighted fields.",
+    "failed": "Something went wrong. Please try again, or call us to book.",
+    "received": "Request received",
+    "receivedText": "Thank you. Our reception team will call you to confirm your appointment.",
+    "reference": "Reference",
+    "dateLabel": "Date",
+    "timeLabel": "Time",
+    "bookAnother": "Book another appointment",
+    "errors": {
+      "fullNameShort": "Please enter your full name.",
+      "fullNameLong": "Please use 80 characters or fewer.",
+      "phoneInvalid": "Enter a UAE mobile number, for example 050 123 4567.",
+      "emailInvalid": "Enter a valid email address.",
+      "serviceRequired": "Please choose a service.",
+      "dateRequired": "Please choose a date.",
+      "datePast": "Please choose today or a future date.",
+      "dateTooFar": "Appointments can be booked up to {days} days ahead.",
+      "timeRequired": "Please choose a time.",
+      "fridayTime": "On Fridays the clinic opens at {time}.",
+      "timeInvalid": "Please choose a valid time.",
+      "notesLong": "Please keep notes under 500 characters.",
+      "consentRequired": "Please agree so our team can contact you about this appointment."
+    }
+  },
+  "Partners": {
+    "eyebrow": "For partners",
+    "title": "Add Cedarline booking to your website",
+    "intro": "Pharmacies, gyms and employers can let their visitors choose a time with us, right on their own page.",
+    "features": {
+      "twoLines": {
+        "title": "Two lines of HTML",
+        "text": "Works on any website. No framework or build step needed."
+      },
+      "sameEverywhere": {
+        "title": "Looks the same everywhere",
+        "text": "The widget lives in a Shadow DOM, so your CSS cannot change it and its CSS cannot change your page."
+      },
+      "openTimes": {
+        "title": "Only open times",
+        "text": "It uses the same booking rules as this website, so Friday mornings are never offered."
+      },
+      "nothingBooked": {
+        "title": "Nothing is booked on your site",
+        "text": "Patients continue to our booking page with their choices filled in, and confirm their details there."
+      }
+    },
+    "embedTitle": "Embed code",
+    "embedHelp": "Change <code>data-service</code> to pre-select another service, or leave it out. Your page can listen for the <code>cedarline:continue</code> event, for example for your own analytics.",
+    "previewTitle": "Live preview",
+    "widgetLanguage": "The widget is in English.",
+    "demoLink": "You can also see it on a <link>made-up partner page with clashing styles</link>."
+  },
+  "NotFound": {
+    "title": "We couldn't find that page",
+    "text": "The page may have moved. Try one of these instead:",
+    "home": "Home",
+    "services": "Our services"
+  },
+  "Error": {
+    "label": "Error",
+    "title": "Something went wrong",
+    "text": "Sorry, this page didn't load. Please try again. If it keeps happening, call us on <phone>{number}</phone>.",
+    "tryAgain": "Try again",
+    "home": "Home",
+    "reference": "Reference: {digest}"
+  },
+  "Notice": {
+    "info": "Clinic notice",
+    "warning": "Important notice"
+  }
+}

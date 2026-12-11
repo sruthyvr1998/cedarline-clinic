@@ -1,5 +1,5 @@
 import { z } from "@/lib/zod";
-import { getService, services } from "@/data/services";
+import { serviceSlugs } from "@/data/services";
 import { BOOKING_WINDOW_DAYS, addDays, availableSlots, isBookableDate, isFriday, todayInDubai } from "@/lib/slots";
 
 // The booking rules live in ONE place and are used twice:
@@ -19,7 +19,30 @@ export {
   todayInDubai,
 } from "@/lib/slots";
 
-const serviceSlugs = services.map((service) => service.slug) as [string, ...string[]];
+/**
+ * The error messages are keys, not sentences. The form looks each key up in
+ * messages/en.json or messages/ar.json (BookingForm.errors), so the patient reads the
+ * error in their language, and the Server Action never needs to know the language.
+ */
+export const BOOKING_ERROR_KEYS = [
+  "fullNameShort",
+  "fullNameLong",
+  "phoneInvalid",
+  "emailInvalid",
+  "serviceRequired",
+  "dateRequired",
+  "datePast",
+  "dateTooFar",
+  "timeRequired",
+  "fridayTime",
+  "timeInvalid",
+  "notesLong",
+  "consentRequired",
+] as const;
+export type BookingErrorKey = (typeof BOOKING_ERROR_KEYS)[number];
+
+// Using this helper means a mistyped key is a TypeScript error.
+const error = (key: BookingErrorKey) => key;
 
 export type BookingDefaults = { service: string; date: string; time: string };
 
@@ -33,7 +56,7 @@ export function bookingDefaultsFromUrl(
   today: string = todayInDubai(),
 ): BookingDefaults {
   const { service, date, time } = params;
-  const knownService = typeof service === "string" && getService(service) !== undefined ? service : "";
+  const knownService = typeof service === "string" && serviceSlugs.includes(service) ? service : "";
   const bookableDate = typeof date === "string" && isBookableDate(date, today) ? date : "";
   const openTime = bookableDate && typeof time === "string" && availableSlots(bookableDate).includes(time) ? time : "";
   return { service: knownService, date: bookableDate, time: openTime };
@@ -41,25 +64,22 @@ export function bookingDefaultsFromUrl(
 
 export const bookingSchema = z
   .object({
-    fullName: z.string().trim().min(3, "Please enter your full name.").max(80, "Please use 80 characters or fewer."),
+    fullName: z.string().trim().min(3, error("fullNameShort")).max(80, error("fullNameLong")),
     // Accepts "050 123 4567", "0501234567" or "+971 50 123 4567"
     phone: z
       .string()
       .transform((value) => value.replace(/[\s-]/g, ""))
-      .pipe(z.string().regex(/^(\+9715|05)\d{8}$/, "Enter a UAE mobile number, for example 050 123 4567.")),
-    email: z.string().trim().pipe(z.email("Enter a valid email address.")),
-    service: z.enum(serviceSlugs, { error: "Please choose a service." }),
+      .pipe(z.string().regex(/^(\+9715|05)\d{8}$/, error("phoneInvalid"))),
+    email: z.string().trim().pipe(z.email(error("emailInvalid"))),
+    service: z.enum(serviceSlugs as [string, ...string[]], { error: error("serviceRequired") }),
     date: z
       .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/, "Please choose a date.")
-      .refine((date) => date >= todayInDubai(), "Please choose today or a future date.")
-      .refine(
-        (date) => date <= addDays(todayInDubai(), BOOKING_WINDOW_DAYS),
-        `Appointments can be booked up to ${BOOKING_WINDOW_DAYS} days ahead.`,
-      ),
-    time: z.string().min(1, "Please choose a time."),
-    notes: z.string().trim().max(500, "Please keep notes under 500 characters.").optional(),
-    consent: z.literal(true, { error: "Please agree so our team can contact you about this appointment." }),
+      .regex(/^\d{4}-\d{2}-\d{2}$/, error("dateRequired"))
+      .refine((date) => date >= todayInDubai(), error("datePast"))
+      .refine((date) => date <= addDays(todayInDubai(), BOOKING_WINDOW_DAYS), error("dateTooFar")),
+    time: z.string().min(1, error("timeRequired")),
+    notes: z.string().trim().max(500, error("notesLong")).optional(),
+    consent: z.literal(true, { error: error("consentRequired") }),
   })
   // A rule that needs two fields: the chosen time must be open on the chosen day.
   .superRefine((booking, ctx) => {
@@ -67,11 +87,12 @@ export const bookingSchema = z
       ctx.addIssue({
         code: "custom",
         path: ["time"],
-        message: isFriday(booking.date) ? "On Fridays the clinic opens at 2:00 PM." : "Please choose a valid time.",
+        message: isFriday(booking.date) ? error("fridayTime") : error("timeInvalid"),
       });
     }
   });
 
 /** What the form sends (before cleaning, e.g. the phone still has spaces). */
 export type BookingInput = z.input<typeof bookingSchema>;
+/** Error keys per field, e.g. { phone: ["phoneInvalid"] }. */
 export type BookingFieldErrors = Partial<Record<keyof BookingInput, string[]>>;

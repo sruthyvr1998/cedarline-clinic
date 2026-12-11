@@ -9,6 +9,8 @@ doctor profiles and an online appointment booking form.
 
 - **Pages:** Home, Services, a page for each service, Doctors, Book an Appointment, For Partners, and a custom
   404 page.
+- **English and Arabic:** every public page in both languages, with a right-to-left layout, an Arabic font, and
+  dates, times and plurals written the Arabic way. See [English and Arabic](#english-and-arabic).
 - **Embeddable booking widget** for partner websites, built with styled-components and bundled with Webpack.
   See [Booking widget](#booking-widget) below.
 - **Clinic notice with a staff editor:** a short message above every page ("Closed on 2 December"), cached with
@@ -148,6 +150,72 @@ at build time. That exposed three things the first build hadn't, all fixed the w
 - The booking form and the staff page read the current time (dates, session expiry), so they call
   `connection()` first. That keeps the time out of any prerender or prefetch.
 
+## English and Arabic
+
+Built with [next-intl](https://next-intl.dev). English pages keep their addresses (`/book`); Arabic pages are
+under `/ar` (`/ar/book`).
+
+**Addresses**
+
+| Address | What happens |
+| --- | --- |
+| `/book` | English. The Proxy rewrites it to `app/[locale]/book` with `locale = "en"`; the address stays `/book`. |
+| `/ar/book` | Arabic. |
+| `/en/book` | Redirects to `/book`, so each English page has one address. |
+| `/` | A new visitor whose browser prefers Arabic goes to `/ar`. A visitor who chose a language before (the `NEXT_LOCALE` cookie) goes to that one. |
+| "العربية" / "English" in the header | Opens the same page in the other language. It's a full page load: the whole page changes direction and font, and the Proxy saves the choice. |
+
+**Text**
+
+- Interface text is in `messages/en.json` and `messages/ar.json`, in groups per page or component
+  (`BookingForm`, `Header`, ...). `src/global.d.ts` gives the keys TypeScript types, so a missing or mistyped key
+  is a build error.
+- Clinic content (services, doctors, clinic name and address) is in `src/data/`, with both languages side by
+  side (`{ en: "Dental Care", ar: "طب الأسنان" }`). The booking widget reuses these files.
+- Only the groups that Client Components need (`Header`, `BookingForm`, `Error`) are sent to the browser;
+  Server Components read the rest on the server.
+- Booking errors are keys (`"datePast"`), not sentences. The Server Action doesn't need to know the language,
+  and the form shows the message in the visitor's language.
+- A test checks that both files have the same keys and placeholders, and that every booking error has a message.
+
+**Right to left**
+
+- `<html lang="ar" dir="rtl">` turns the whole page round. Styles use logical classes (`ps-5`, `text-start`,
+  `start-4`) that follow the direction, so the same markup works for both languages.
+- Arrows are flipped (`rtl:-scale-x-100`), and letter spacing is removed for Arabic (`rtl:tracking-normal`).
+- Phone numbers, email addresses and code stay left to right (`dir="ltr"`, or Unicode isolate characters inside
+  Arabic sentences), so "050 123 4567" never shows as "4567 123 050".
+- Fonts: Geist on English pages and Cairo on Arabic pages (`globals.css`). Cairo isn't preloaded, so English
+  pages never download it.
+
+**Dates, times and plurals**
+
+- `Intl` formats dates and times with fixed locales: `en-AE` ("Friday, 18 December 2026", "2:00 PM") and
+  `ar-AE-u-nu-latn` ("الجمعة، 18 ديسمبر 2026", "2:00 م", with the Western digits used in the UAE).
+- Plurals use ICU rules, which have six forms in Arabic: "سنة واحدة", "سنتان", "9 سنوات", "12 سنة".
+- Language names ("الإنجليزية") come from `Intl.DisplayNames` and lists from `Intl.ListFormat`.
+
+**SEO**
+
+- Each page has a canonical address and `hreflang` links to its other language (`src/lib/seo.ts`).
+- `sitemap.xml` lists every page with both languages; `robots.txt` keeps search engines out of `/staff` and
+  `/api/`.
+- JSON-LD and page titles are in the page's language.
+
+**Static pages stay static**
+
+next-intl reads the language from the `[locale]` root param (`next/root-params`), not from request headers. So
+both languages are still prerendered at build time, and cached functions can use translations.
+
+**What stays English:** the staff area (it has its own root layout, `app/staff/layout.tsx`), and the booking
+widget, which partner sites embed in their own pages.
+
+**Known limits**
+
+- The Arabic texts were written for this demo. A real clinic would have a native speaker review them.
+- A made-up address with a dot in it (`/old-page.html`) skips the Proxy, so it gets Next.js's plain 404 page
+  (still status 404) instead of the styled one.
+
 ## Security
 
 | Measure | Where | Why |
@@ -157,7 +225,7 @@ at build time. That exposed three things the first build hadn't, all fixed the w
 | **Zod `jitless` mode** | `src/lib/zod.ts` | Zod normally tests whether `eval` works. The CSP blocks it and the browser reports a violation, so that test is turned off. |
 | **Other headers** | same | `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `X-Frame-Options: DENY` (older browsers), a `Permissions-Policy` that turns off camera, microphone, location and payment, `Strict-Transport-Security`, and no `X-Powered-By`. |
 | **Staff session cookie** | `src/lib/staff-session.ts`, `src/lib/staff-auth.ts` | Signed with HMAC-SHA256 (Web Crypto) and an expiry time, checked in constant time. `httpOnly` (scripts can't read it, so an XSS bug can't steal it), `SameSite=Strict` (not sent on requests from other sites: CSRF), `Secure` in production, and only sent to `/staff`. |
-| **Proxy** (`src/proxy.ts`) | runs before `/staff` pages | A quick early check that sends signed-out visitors to the sign-in page. Public pages and files never go through it. |
+| **Proxy** (`src/proxy.ts`) | runs before every page (not the API or files) | For `/staff` pages, a quick early check that sends signed-out visitors to the sign-in page. For public pages it only picks the language. |
 | **Server-side checks** | `requireStaff()` on the staff page, and inside `saveNotice` | Proxy is not the only lock. A Server Action is a public POST endpoint, so it checks the session itself; a matcher change can't silently open it. |
 | **Secrets compared in constant time** | `src/lib/secure-compare.ts` | The staff password and the webhook secret are compared with `timingSafeEqual`, so response times don't reveal partly correct guesses. |
 | **`server-only`** | data, auth and comparison modules | The build fails if a Client Component imports code that reads secrets or files. |
@@ -168,18 +236,22 @@ sign-in attempts. A real clinic would add both.
 
 ## Testing
 
-Jest and React Testing Library. `npm test` runs 93 tests:
+Jest and React Testing Library. `npm test` runs 113 tests:
 
 - **Booking widget** (`widget/src/*.test.ts(x)`): only open times (afternoons on Fridays), the booking link, the
   `cedarline:continue` event, rendering inside a Shadow DOM with its CSS kept there, waiting until it is near the
   screen, picking up elements added later, and the design tokens matching the website.
 - **Booking rules** (`src/lib/booking.test.ts`, `src/lib/slots.test.ts`): phone numbers, dates, Friday hours, the
   Dubai time zone, and which `?service=`, `?date=` and `?time=` values the booking page accepts.
-- **Server Action** (`src/app/book/actions.test.ts`): the rules are checked again on the server, and personal details
-  are never logged.
+- **Server Action** (`src/app/[locale]/book/actions.test.ts`): the rules are checked again on the server, and
+  personal details are never logged.
 - **Booking form** (`src/components/booking-form.test.tsx`): error messages, keyboard focus, Friday times, the
-  confirmation, choices filled in from the widget, and what happens when the request fails.
-- **Header** (`src/components/site-header.test.tsx`): the active link and the mobile menu.
+  confirmation, choices filled in from the widget, what happens when the request fails, and the Arabic version
+  (labels, errors, "2:00 م", phone and email typed left to right).
+- **Header** (`src/components/site-header.test.tsx`): the active link, the mobile menu, and the link to the same
+  page in the other language.
+- **Translations** (`src/i18n/messages.test.ts`): English and Arabic have the same keys and placeholders, phone
+  examples stay left to right, and every booking error has a message.
 - **Clinic notice** (`src/lib/notice*.test.ts`, `src/components/notice-form.test.tsx`,
   `src/components/clinic-notice.test.tsx`): the notice rules, saving and reading the file (a broken file means no
   notice, not a crash), the editor's live preview and messages, and the banner.
@@ -187,11 +259,12 @@ Jest and React Testing Library. `npm test` runs 93 tests:
   callers without a session, `updateTag` after saving, and sign-out.
 - **Webhook** (`src/app/api/revalidate/route.test.ts`): 401 without the secret, 400 for unknown tags, and
   `revalidateTag(tag, "max")` with the right secret.
-- **Proxy** (`src/proxy.test.ts`): runs only on staff pages, redirects signed-out visitors, and lets signed-in staff
-  through (using `next/experimental/testing/server`).
+- **Proxy** (`src/proxy.test.ts`): runs on pages but not the API or files; picks the language (rewrites,
+  redirects, the saved choice, the browser's language); redirects signed-out staff visitors and lets signed-in
+  staff through (using `next/experimental/testing/server`).
 - **Sessions and headers** (`src/lib/staff-session.test.ts`, `src/lib/security-headers.test.ts`): expired, forged
   and malformed tokens are rejected; the CSP and headers are sent on every route.
-- **Error page** (`src/app/error.test.tsx`): "Try again" and the error reference.
+- **Error page** (`src/app/[locale]/error.test.tsx`): "Try again", the error reference, and the Arabic version.
 
 A GitHub Actions workflow (`.github/workflows/ci.yml`) runs lint, type checks, tests and the build.
 
@@ -219,29 +292,39 @@ results, not data from real visitors.
 ## Tech stack
 
 Next.js 16 (App Router, Cache Components, Partial Prefetching, Proxy) · React 19 · TypeScript · Tailwind CSS 4 ·
-Zod · styled-components · Webpack 5 · Web Crypto API · Jest · React Testing Library · GitHub Actions ·
+next-intl · Zod · styled-components · Webpack 5 · Web Crypto API · Jest · React Testing Library · GitHub Actions ·
 lucide-react icons
 
 ## Project structure
 
 ```
+messages/
+  en.json, ar.json           Interface text in English and Arabic
 src/
   app/
-    page.tsx                 Home page
-    services/page.tsx        All services
-    services/[slug]/page.tsx One page per service (SSG)
-    doctors/page.tsx         Doctors
-    book/page.tsx            Booking page
-    book/actions.ts          Server Action that validates and accepts a booking request
-    partners/page.tsx        For Partners: embed code and a live preview of the widget
-    staff/                   Staff sign-in and the notice editor (loading.tsx, actions.ts)
+    [locale]/                Public pages, in English (/...) and Arabic (/ar/...)
+      layout.tsx             Root layout: <html lang dir>, header, footer, clinic notice
+      page.tsx               Home page
+      services/page.tsx      All services
+      services/[slug]/       One page per service (SSG)
+      doctors/page.tsx       Doctors
+      book/page.tsx          Booking page
+      book/actions.ts        Server Action that validates and accepts a booking request
+      partners/page.tsx      For Partners: embed code and a live preview of the widget
+      error.tsx              Error page with "Try again"
+      not-found.tsx          Custom 404 page in the page's language
+    staff/                   Staff sign-in and the notice editor, with its own root layout (English only)
     api/revalidate/route.ts  Webhook that refreshes the cached notice
-    error.tsx                Error page with "Try again"
-    global-error.tsx         Last-resort error page if the root layout fails
-    not-found.tsx            Custom 404 page
-  proxy.ts                   Sends signed-out visitors away from staff pages
+    global-error.tsx         Last-resort error page if a root layout fails
+    global-not-found.tsx     404 for addresses that match no route
+    sitemap.ts, robots.ts    sitemap.xml and robots.txt
+    fonts.ts                 Geist (English) and Cairo (Arabic)
+  i18n/                      next-intl setup: languages, routing, navigation, request config
+  proxy.ts                   Picks the language for public pages; sends signed-out visitors away from staff pages
   components/                Reusable UI: header, footer, cards, booking form, notice banner and editor
-  data/                      Clinic details, services, doctors, and the cached notice (notice.ts)
+  data/                      Clinic details, services, doctors (both languages), and the cached notice (notice.ts)
+  lib/intl.ts                Dates, times, language names and lists for each language (Intl)
+  lib/seo.ts                 Canonical and hreflang links
   lib/security-headers.ts    Content Security Policy and other security headers
   lib/staff-session.ts       Signed session tokens (Web Crypto)
   lib/staff-auth.ts          Staff sign-in and session checks (server only)

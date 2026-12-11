@@ -26,12 +26,18 @@ afterEach(() => {
 
 it("returns a reference number for a valid request", async () => {
   const result = await requestAppointment(validBooking);
-  expect(result).toMatchObject({ ok: true, time: "15:00", reference: expect.stringMatching(/^CC-[0-9A-F]{8}$/) });
+  expect(result).toMatchObject({
+    ok: true,
+    service: "dental-care",
+    time: "15:00",
+    reference: expect.stringMatching(/^CC-[0-9A-F]{8}$/),
+  });
 });
 
 it("checks the rules again on the server, even if the browser check was skipped", async () => {
   const result = await requestAppointment({ ...validBooking, phone: "12345" });
-  expect(result).toMatchObject({ ok: false, fieldErrors: { phone: [expect.stringContaining("UAE mobile number")] } });
+  // Error keys, not sentences: the form shows them in the visitor's language.
+  expect(result).toMatchObject({ ok: false, fieldErrors: { phone: ["phoneInvalid"] } });
 });
 
 it("never logs the patient's personal details", async () => {

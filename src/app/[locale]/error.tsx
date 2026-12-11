@@ -1,8 +1,9 @@
 "use client"; // error boundaries must be Client Components
 
-import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { useEffect } from "react";
 import { clinic } from "@/data/clinic";
+import { Link } from "@/i18n/navigation";
 
 /**
  * Shown when a page throws an error while rendering. The header and footer stay,
@@ -13,6 +14,8 @@ import { clinic } from "@/data/clinic";
  * so a support request can be matched to the server log.
  */
 export default function ErrorPage({ error, retry }: { error: unknown; retry: () => void }) {
+  const t = useTranslations("Error");
+
   useEffect(() => {
     console.error(error);
   }, [error]);
@@ -22,10 +25,10 @@ export default function ErrorPage({ error, retry }: { error: unknown; retry: () 
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-24 text-center sm:px-6">
-      <p className="text-sm font-semibold uppercase tracking-wide text-brand-700">Error</p>
-      <h1 className="mt-2 text-3xl font-bold text-slate-900">Something went wrong</h1>
+      <p className="text-sm font-semibold uppercase tracking-wide text-brand-700 rtl:tracking-normal">{t("label")}</p>
+      <h1 className="mt-2 text-3xl font-bold text-slate-900">{t("title")}</h1>
       <p className="mt-3 text-slate-600">
-        Sorry, this page didn&apos;t load. Please try again. If it keeps happening, call us on {clinic.phone}.
+        {t.rich("text", { number: clinic.phone, phone: (chunks) => <span dir="ltr">{chunks}</span> })}
       </p>
       <div className="mt-8 flex flex-wrap justify-center gap-3">
         <button
@@ -33,16 +36,16 @@ export default function ErrorPage({ error, retry }: { error: unknown; retry: () 
           onClick={() => retry()}
           className="rounded-full bg-brand-700 px-5 py-2.5 font-semibold text-white hover:bg-brand-800"
         >
-          Try again
+          {t("tryAgain")}
         </button>
         <Link
           href="/"
           className="rounded-full border border-brand-600 px-5 py-2.5 font-semibold text-brand-700 hover:bg-brand-50"
         >
-          Home
+          {t("home")}
         </Link>
       </div>
-      {digest && <p className="mt-6 text-xs text-slate-500">Reference: {digest}</p>}
+      {digest && <p className="mt-6 text-xs text-slate-500">{t("reference", { digest })}</p>}
     </div>
   );
 }

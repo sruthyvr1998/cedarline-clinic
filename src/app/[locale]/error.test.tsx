@@ -1,5 +1,6 @@
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { renderWithIntl } from "@/test/intl";
 import ErrorPage from "./error";
 
 let consoleError: jest.SpyInstance;
@@ -14,7 +15,7 @@ afterEach(() => {
 
 it("explains the problem and lets the visitor try again", async () => {
   const retry = jest.fn();
-  render(<ErrorPage error={new Error("boom")} retry={retry} />);
+  renderWithIntl(<ErrorPage error={new Error("boom")} retry={retry} />);
 
   expect(screen.getByRole("heading", { name: "Something went wrong" })).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Home" })).toHaveAttribute("href", "/");
@@ -25,11 +26,18 @@ it("explains the problem and lets the visitor try again", async () => {
 
 it("shows the server error reference, so support can find it in the logs", () => {
   const error = Object.assign(new Error("An error occurred in the Server Components render."), { digest: "4021337" });
-  render(<ErrorPage error={error} retry={() => {}} />);
+  renderWithIntl(<ErrorPage error={error} retry={() => {}} />);
   expect(screen.getByText("Reference: 4021337")).toBeInTheDocument();
 });
 
 it("copes with a thrown value that isn't an Error", () => {
-  render(<ErrorPage error="something odd" retry={() => {}} />);
+  renderWithIntl(<ErrorPage error="something odd" retry={() => {}} />);
   expect(screen.queryByText(/Reference:/)).not.toBeInTheDocument();
+});
+
+it("speaks Arabic on Arabic pages, keeping the phone number left to right", () => {
+  renderWithIntl(<ErrorPage error={new Error("boom")} retry={() => {}} />, { locale: "ar" });
+  expect(screen.getByRole("heading", { name: "حدث خطأ ما" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "الرئيسية" })).toHaveAttribute("href", "/ar");
+  expect(screen.getByText("+971 4 000 0000")).toHaveAttribute("dir", "ltr");
 });

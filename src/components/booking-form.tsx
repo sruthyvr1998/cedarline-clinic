@@ -1,5 +1,6 @@
 "use client";
 
+import { useLocale, useTranslations } from "next-intl";
 import {
   useLayoutEffect,
   useRef,
@@ -11,36 +12,46 @@ import {
 } from "react";
 import { z } from "@/lib/zod";
 import { CalendarCheck, CircleCheck } from "lucide-react";
-import { services } from "@/data/services";
 import {
+  BOOKING_ERROR_KEYS,
   BOOKING_WINDOW_DAYS,
+  FRIDAY_OPENING,
   addDays,
   availableSlots,
   bookingSchema,
-  formatTime,
   todayInDubai,
   type BookingDefaults,
+  type BookingErrorKey,
   type BookingFieldErrors,
   type BookingInput,
 } from "@/lib/booking";
-import { requestAppointment, type BookingResult } from "@/app/book/actions";
+import { formatIsoDate, formatTimeOfDay } from "@/lib/intl";
+import { requestAppointment, type BookingResult } from "@/app/[locale]/book/actions";
 
 type Confirmation = Extract<BookingResult, { ok: true }>;
 
+/** A service in the page's language, for the dropdown. */
+export type ServiceOption = { slug: string; name: string };
+
 // The order errors are checked in, so we can move focus to the first one.
 const FIELD_ORDER: (keyof BookingInput)[] = ["fullName", "phone", "email", "service", "date", "time", "notes", "consent"];
+
+const NOTES_MAX = 500;
 
 function emptyForm({ service = "", date = "", time = "" }: Partial<BookingDefaults> = {}): BookingInput {
   return { fullName: "", phone: "", email: "", service, date, time, notes: "", consent: false as true };
 }
 
-/** "2026-11-25" -> "Wednesday, 25 November 2026" */
-function formatDate(isoDate: string): string {
-  return new Intl.DateTimeFormat("en-GB", { dateStyle: "full", timeZone: "UTC" }).format(new Date(`${isoDate}T00:00:00Z`));
+function isErrorKey(key: string): key is BookingErrorKey {
+  return (BOOKING_ERROR_KEYS as readonly string[]).includes(key);
 }
 
 const inputClass =
   "mt-1 block w-full rounded-lg border bg-white px-3 py-2.5 text-slate-900 shadow-sm outline-none transition focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20";
+
+// Phone numbers and email addresses are written left to right in Arabic too.
+// They stay aligned with the other fields on Arabic pages.
+const ltrInputClass = "rtl:text-right";
 
 /** false in the HTML from the server, true once React is running in the browser. */
 function useIsReady(): boolean {
@@ -51,11 +62,17 @@ function useIsReady(): boolean {
   );
 }
 
-type BookingFormProps = { initialService: string; initialDate?: string; initialTime?: string };
+type BookingFormProps = {
+  services: ServiceOption[];
+  clinicName: string;
+  initialService: string;
+  initialDate?: string;
+  initialTime?: string;
+};
 
 // The initial values come from ?service=, ?date= and ?time= in the URL. They are read and
 // checked on the server in book/page.tsx, so only valid, open choices arrive here.
-export function BookingForm({ initialService, initialDate = "", initialTime = "" }: BookingFormProps) {
+export function BookingForm({ initialService, initialDate = "", initialTime = "", ...props }: BookingFormProps) {
   // With Cache Components, Next.js does not remove this page when the patient leaves it:
   // it hides it with React's <Activity>, so old values and errors would still be there on
   // the next visit. The cleanup below runs when the page is hidden and changes the key,
@@ -69,11 +86,22 @@ export function BookingForm({ initialService, initialDate = "", initialTime = ""
     <BookingRequestForm
       key={`${visit}-${initialService}-${initialDate}-${initialTime}`}
       defaults={{ service: initialService, date: initialDate, time: initialTime }}
+      {...props}
     />
   );
 }
 
-function BookingRequestForm({ defaults }: { defaults: BookingDefaults }) {
+function BookingRequestForm({
+  defaults,
+  services,
+  clinicName,
+}: {
+  defaults: BookingDefaults;
+  services: ServiceOption[];
+  clinicName: string;
+}) {
+  const t = useTranslations("BookingForm");
+  const locale = useLocale();
   const [values, setValues] = useState<BookingInput>(() => emptyForm(defaults));
   const [errors, setErrors] = useState<BookingFieldErrors>({});
   const [formMessage, setFormMessage] = useState("");
@@ -82,6 +110,15 @@ function BookingRequestForm({ defaults }: { defaults: BookingDefaults }) {
   const [today] = useState(() => todayInDubai());
   const formRef = useRef<HTMLFormElement>(null);
   const isReady = useIsReady();
+
+  const fridayOpening = formatTimeOfDay(locale, FRIDAY_OPENING);
+
+  /** Turns an error key from the schema (browser or server) into a sentence in the page's language. */
+  function errorText(key: string | undefined): string | undefined {
+    if (!key) return undefined;
+    if (!isErrorKey(key)) return t("checkFields");
+    return t(`errors.${key}`, { days: String(BOOKING_WINDOW_DAYS), time: fridayOpening });
+  }
 
   function update<K extends keyof BookingInput>(key: K, value: BookingInput[K]) {
     setValues((current) => {
@@ -95,9 +132,9 @@ function BookingRequestForm({ defaults }: { defaults: BookingDefaults }) {
     if (errors[key]) setErrors((current) => ({ ...current, [key]: undefined }));
   }
 
-  function showErrors(fieldErrors: BookingFieldErrors, message: string) {
+  function showErrors(fieldErrors: BookingFieldErrors) {
     setErrors(fieldErrors);
-    setFormMessage(message);
+    setFormMessage(t("checkFields"));
     const firstInvalid = FIELD_ORDER.find((key) => fieldErrors[key]?.length);
     if (firstInvalid) {
       formRef.current?.querySelector<HTMLElement>(`[name="${firstInvalid}"]`)?.focus();
@@ -111,7 +148,7 @@ function BookingRequestForm({ defaults }: { defaults: BookingDefaults }) {
     // 1. Check in the browser first, so the patient gets instant feedback.
     const check = bookingSchema.safeParse(values);
     if (!check.success) {
-      showErrors(z.flattenError(check.error).fieldErrors as BookingFieldErrors, "Please check the highlighted fields.");
+      showErrors(z.flattenError(check.error).fieldErrors as BookingFieldErrors);
       return;
     }
 
@@ -124,38 +161,37 @@ function BookingRequestForm({ defaults }: { defaults: BookingDefaults }) {
           setValues(emptyForm());
           setErrors({});
         } else {
-          showErrors(result.fieldErrors, result.message);
+          showErrors(result.fieldErrors);
         }
       } catch {
-        setFormMessage("Something went wrong. Please try again, or call us to book.");
+        setFormMessage(t("failed"));
       }
     });
   }
 
   if (confirmation) {
+    const serviceName = services.find((service) => service.slug === confirmation.service)?.name ?? confirmation.service;
     return (
       <div className="rounded-2xl border border-brand-200 bg-brand-50 p-8 text-center" role="status">
         <CircleCheck className="mx-auto size-12 text-brand-600" aria-hidden="true" />
-        <h2 className="mt-4 text-2xl font-bold text-slate-900">Request received</h2>
-        <p className="mt-2 text-slate-700">
-          Thank you. Our reception team will call you to confirm your appointment.
-        </p>
-        <dl className="mx-auto mt-6 max-w-sm space-y-2 rounded-xl bg-white p-4 text-left text-sm">
+        <h2 className="mt-4 text-2xl font-bold text-slate-900">{t("received")}</h2>
+        <p className="mt-2 text-slate-700">{t("receivedText")}</p>
+        <dl className="mx-auto mt-6 max-w-sm space-y-2 rounded-xl bg-white p-4 text-start text-sm">
           <div className="flex justify-between gap-4">
-            <dt className="text-slate-500">Reference</dt>
+            <dt className="text-slate-500">{t("reference")}</dt>
             <dd className="font-semibold text-slate-900">{confirmation.reference}</dd>
           </div>
           <div className="flex justify-between gap-4">
-            <dt className="text-slate-500">Service</dt>
-            <dd className="font-medium text-slate-900">{confirmation.serviceName}</dd>
+            <dt className="text-slate-500">{t("service")}</dt>
+            <dd className="font-medium text-slate-900">{serviceName}</dd>
           </div>
           <div className="flex justify-between gap-4">
-            <dt className="text-slate-500">Date</dt>
-            <dd className="text-right font-medium text-slate-900">{formatDate(confirmation.date)}</dd>
+            <dt className="text-slate-500">{t("dateLabel")}</dt>
+            <dd className="text-end font-medium text-slate-900">{formatIsoDate(locale, confirmation.date)}</dd>
           </div>
           <div className="flex justify-between gap-4">
-            <dt className="text-slate-500">Time</dt>
-            <dd className="font-medium text-slate-900">{formatTime(confirmation.time)}</dd>
+            <dt className="text-slate-500">{t("timeLabel")}</dt>
+            <dd className="font-medium text-slate-900">{formatTimeOfDay(locale, confirmation.time)}</dd>
           </div>
         </dl>
         <button
@@ -163,7 +199,7 @@ function BookingRequestForm({ defaults }: { defaults: BookingDefaults }) {
           className="mt-6 rounded-full border border-brand-600 px-5 py-2 font-semibold text-brand-700 hover:bg-white"
           onClick={() => setConfirmation(null)}
         >
-          Book another appointment
+          {t("bookAnother")}
         </button>
       </div>
     );
@@ -187,7 +223,7 @@ function BookingRequestForm({ defaults }: { defaults: BookingDefaults }) {
           </p>
         )}
 
-        <Field id="fullName" label="Full name" error={errors.fullName?.[0]}>
+        <Field id="fullName" label={t("fullName")} error={errorText(errors.fullName?.[0])}>
           <input
             id="fullName"
             name="fullName"
@@ -202,11 +238,12 @@ function BookingRequestForm({ defaults }: { defaults: BookingDefaults }) {
         </Field>
 
         <div className="grid gap-5 sm:grid-cols-2">
-          <Field id="phone" label="Mobile number" hint="UAE mobile, e.g. 050 123 4567" error={errors.phone?.[0]}>
+          <Field id="phone" label={t("phone")} hint={t("phoneHint")} error={errorText(errors.phone?.[0])}>
             <input
               id="phone"
               name="phone"
               type="tel"
+              dir="ltr"
               inputMode="tel"
               autoComplete="tel"
               placeholder="050 123 4567"
@@ -214,26 +251,27 @@ function BookingRequestForm({ defaults }: { defaults: BookingDefaults }) {
               onChange={(e) => update("phone", e.target.value)}
               aria-invalid={!!errors.phone}
               aria-describedby={errors.phone ? "phone-error" : "phone-hint"}
-              className={`${inputClass} ${errors.phone ? "border-red-500" : "border-slate-300"}`}
+              className={`${inputClass} ${ltrInputClass} ${errors.phone ? "border-red-500" : "border-slate-300"}`}
             />
           </Field>
 
-          <Field id="email" label="Email" error={errors.email?.[0]}>
+          <Field id="email" label={t("email")} error={errorText(errors.email?.[0])}>
             <input
               id="email"
               name="email"
               type="email"
+              dir="ltr"
               autoComplete="email"
               value={values.email}
               onChange={(e) => update("email", e.target.value)}
               aria-invalid={!!errors.email}
               aria-describedby={errors.email ? "email-error" : undefined}
-              className={`${inputClass} ${errors.email ? "border-red-500" : "border-slate-300"}`}
+              className={`${inputClass} ${ltrInputClass} ${errors.email ? "border-red-500" : "border-slate-300"}`}
             />
           </Field>
         </div>
 
-        <Field id="service" label="Service" error={errors.service?.[0]}>
+        <Field id="service" label={t("service")} error={errorText(errors.service?.[0])}>
           <select
             id="service"
             name="service"
@@ -243,7 +281,7 @@ function BookingRequestForm({ defaults }: { defaults: BookingDefaults }) {
             aria-describedby={errors.service ? "service-error" : undefined}
             className={`${inputClass} ${errors.service ? "border-red-500" : "border-slate-300"}`}
           >
-            <option value="">Choose a service</option>
+            <option value="">{t("chooseService")}</option>
             {services.map((service) => (
               <option key={service.slug} value={service.slug}>
                 {service.name}
@@ -255,9 +293,9 @@ function BookingRequestForm({ defaults }: { defaults: BookingDefaults }) {
         <div className="grid gap-5 sm:grid-cols-2">
           <Field
             id="date"
-            label="Preferred date"
-            hint={`Up to ${BOOKING_WINDOW_DAYS} days ahead`}
-            error={errors.date?.[0]}
+            label={t("date")}
+            hint={t("dateHint", { days: String(BOOKING_WINDOW_DAYS) })}
+            error={errorText(errors.date?.[0])}
           >
             <input
               id="date"
@@ -273,7 +311,12 @@ function BookingRequestForm({ defaults }: { defaults: BookingDefaults }) {
             />
           </Field>
 
-          <Field id="time" label="Preferred time" hint="Fridays from 2:00 PM" error={errors.time?.[0]}>
+          <Field
+            id="time"
+            label={t("time")}
+            hint={t("timeHint", { time: fridayOpening })}
+            error={errorText(errors.time?.[0])}
+          >
             <select
               id="time"
               name="time"
@@ -283,23 +326,29 @@ function BookingRequestForm({ defaults }: { defaults: BookingDefaults }) {
               aria-describedby={errors.time ? "time-error" : "time-hint"}
               className={`${inputClass} ${errors.time ? "border-red-500" : "border-slate-300"}`}
             >
-              <option value="">Choose a time</option>
+              <option value="">{t("chooseTime")}</option>
               {slots.map((time) => (
                 <option key={time} value={time}>
-                  {formatTime(time)}
+                  {formatTimeOfDay(locale, time)}
                 </option>
               ))}
             </select>
           </Field>
         </div>
 
-        <Field id="notes" label="Notes (optional)" hint={`${values.notes?.length ?? 0}/500`} error={errors.notes?.[0]}>
+        <Field
+          id="notes"
+          label={t("notes")}
+          // Passed as text, so the count looks the same on the server and in every browser.
+          hint={t("notesCount", { count: String(values.notes?.length ?? 0), max: String(NOTES_MAX) })}
+          error={errorText(errors.notes?.[0])}
+        >
           <textarea
             id="notes"
             name="notes"
             rows={3}
-            maxLength={500}
-            placeholder="Anything we should know before your visit?"
+            maxLength={NOTES_MAX}
+            placeholder={t("notesPlaceholder")}
             value={values.notes}
             onChange={(e) => update("notes", e.target.value)}
             aria-invalid={!!errors.notes}
@@ -319,11 +368,11 @@ function BookingRequestForm({ defaults }: { defaults: BookingDefaults }) {
               aria-describedby={errors.consent ? "consent-error" : undefined}
               className="mt-0.5 size-4 rounded border-slate-300 accent-brand-600"
             />
-            I agree that Cedarline Clinic may contact me by phone or email about this appointment.
+            {t("consent", { clinic: clinicName })}
           </label>
           {errors.consent && (
             <p id="consent-error" className="mt-1 text-sm text-red-600">
-              {errors.consent[0]}
+              {errorText(errors.consent[0])}
             </p>
           )}
         </div>
@@ -334,7 +383,7 @@ function BookingRequestForm({ defaults }: { defaults: BookingDefaults }) {
           className="flex w-full items-center justify-center gap-2 rounded-full bg-brand-700 px-6 py-3 font-semibold text-white transition hover:bg-brand-800 disabled:cursor-not-allowed disabled:opacity-70"
         >
           <CalendarCheck className="size-5" aria-hidden="true" />
-          {isPending ? "Sending request…" : "Request appointment"}
+          {isPending ? t("sending") : t("submit")}
         </button>
       </fieldset>
     </form>

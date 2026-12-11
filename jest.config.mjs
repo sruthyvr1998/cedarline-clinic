@@ -23,4 +23,30 @@ const config = {
   ],
 };
 
-export default createJestConfig(config);
+// next-intl and the libraries it uses are published only as ES modules. Jest loads files
+// as CommonJS, so these packages must be compiled like our own code instead of skipped.
+// next/jest already compiles a few packages (geist, parts of next); this one rule keeps
+// those and adds ours, replacing next/jest's own node_modules rules.
+const compiledPackages = [
+  "geist",
+  "next/dist/client",
+  "next/dist/shared/lib",
+  "next/src/client",
+  "next/src/shared/lib",
+  "next-intl",
+  "use-intl",
+  "intl-messageformat",
+  "@formatjs",
+  "@eloqnt",
+];
+
+export default async function jestConfig() {
+  const resolved = await createJestConfig(config)();
+  return {
+    ...resolved,
+    transformIgnorePatterns: [
+      `/node_modules/(?!(${compiledPackages.join("|")})/)`,
+      ...resolved.transformIgnorePatterns.filter((pattern) => !pattern.includes("node_modules")),
+    ],
+  };
+}

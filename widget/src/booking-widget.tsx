@@ -1,8 +1,12 @@
 import { useId, useState, type MouseEvent } from "react";
-import { getService, services } from "@/data/services";
+import { getService as getLocalizedService, getServices } from "@/data/services";
 import { BOOKING_WINDOW_DAYS, addDays, availableSlots, formatTime, isBookableDate, todayInDubai } from "@/lib/slots";
 import { buildBookingUrl, type BookingChoice } from "./booking-url";
 import * as S from "./styles";
+
+// The widget is in English (the website itself also has an Arabic version).
+const services = getServices("en");
+const getService = (slug: string) => getLocalizedService(slug, "en");
 
 /** Sent to the partner page when a visitor continues to the booking page (e.g. for its analytics). */
 export const CONTINUE_EVENT = "cedarline:continue";

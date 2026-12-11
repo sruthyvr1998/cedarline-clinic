@@ -16,7 +16,7 @@ const validBooking = {
   consent: true as const,
 };
 
-/** The error messages for one field, or [] if the field is valid. */
+/** The error keys for one field (looked up in messages/*.json by the form), or [] if the field is valid. */
 function errorsFor(field: string, changes: Record<string, unknown>) {
   const result = bookingSchema.safeParse({ ...validBooking, ...changes });
   return result.success ? [] : result.error.issues.filter((issue) => issue.path[0] === field).map((i) => i.message);
@@ -63,7 +63,7 @@ describe("bookingSchema", () => {
   });
 
   it.each(["12345", "04 123 4567", "+91 98765 43210"])("rejects the phone number %s", (phone) => {
-    expect(errorsFor("phone", { phone })).toHaveLength(1);
+    expect(errorsFor("phone", { phone })).toEqual(["phoneInvalid"]);
   });
 
   it("accepts today and the last day of the booking window", () => {
@@ -72,22 +72,24 @@ describe("bookingSchema", () => {
   });
 
   it("rejects yesterday", () => {
-    expect(errorsFor("date", { date: addDays(TUESDAY, -1) })).toEqual(["Please choose today or a future date."]);
+    expect(errorsFor("date", { date: addDays(TUESDAY, -1) })).toEqual(["datePast"]);
   });
 
   it("rejects a date more than 60 days ahead", () => {
-    expect(errorsFor("date", { date: addDays(TUESDAY, 61) })).toEqual([
-      "Appointments can be booked up to 60 days ahead.",
-    ]);
+    expect(errorsFor("date", { date: addDays(TUESDAY, 61) })).toEqual(["dateTooFar"]);
   });
 
   it("rejects a Friday morning", () => {
-    expect(errorsFor("time", { date: FRIDAY, time: "10:00" })).toEqual(["On Fridays the clinic opens at 2:00 PM."]);
+    expect(errorsFor("time", { date: FRIDAY, time: "10:00" })).toEqual(["fridayTime"]);
+  });
+
+  it("rejects a closed time on a weekday", () => {
+    expect(errorsFor("time", { date: TUESDAY, time: "22:00" })).toEqual(["timeInvalid"]);
   });
 
   it("rejects an unknown service and missing consent", () => {
-    expect(errorsFor("service", { service: "surgery" })).toEqual(["Please choose a service."]);
-    expect(errorsFor("consent", { consent: false })).toHaveLength(1);
+    expect(errorsFor("service", { service: "surgery" })).toEqual(["serviceRequired"]);
+    expect(errorsFor("consent", { consent: false })).toEqual(["consentRequired"]);
   });
 });
 

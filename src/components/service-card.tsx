@@ -1,9 +1,11 @@
-import Link from "next/link";
+import { getTranslations } from "next-intl/server";
 import { ArrowRight } from "lucide-react";
 import type { Service } from "@/data/services";
+import { Link } from "@/i18n/navigation";
 import { ServiceIcon } from "./service-icon";
 
-export function ServiceCard({ service }: { service: Service }) {
+export async function ServiceCard({ service }: { service: Service }) {
+  const t = await getTranslations("ServiceCard");
   return (
     <Link
       href={`/services/${service.slug}`}
@@ -15,10 +17,15 @@ export function ServiceCard({ service }: { service: Service }) {
       <h3 className="mt-4 text-lg font-semibold text-slate-900">{service.name}</h3>
       <p className="mt-2 flex-1 text-slate-600">{service.summary}</p>
       <p className="mt-4 text-sm text-slate-500">
-        From AED {service.priceFrom} · {service.durationMinutes} min
+        {t("priceAndLength", { price: service.priceFrom, minutes: service.durationMinutes })}
       </p>
       <span className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-brand-700">
-        Learn more <ArrowRight className="size-4 transition group-hover:translate-x-0.5" aria-hidden="true" />
+        {t("learnMore")}
+        {/* In Arabic the arrow is mirrored to point left, the reading direction. */}
+        <ArrowRight
+          className="size-4 transition group-hover:translate-x-0.5 rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5"
+          aria-hidden="true"
+        />
       </span>
     </Link>
   );

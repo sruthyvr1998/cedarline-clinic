@@ -14,8 +14,18 @@
   --color-brand-900: #134e4a;
 }
 
-@theme inline {
+/* Fonts: Geist on English pages, Cairo on Arabic pages. Cairo has matching Latin letters,
+   so phone numbers and English words inside Arabic text look like the Arabic around them.
+   (A shared list such as "Geist, Cairo" doesn't work: Geist's fallback font, Arial, also has
+   Arabic letters, so the browser would never reach Cairo.) */
+@theme {
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer base {
+  html:lang(ar) {
+    --font-sans: var(--font-cairo), ui-sans-serif, system-ui, sans-serif;
+  }
 }
 
 body {

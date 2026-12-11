@@ -1,54 +1,65 @@
 import type { Metadata } from "next";
+import { getLocale, getTranslations } from "next-intl/server";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { Clock, Phone } from "lucide-react";
 import { BookingForm } from "@/components/booking-form";
-import { clinic } from "@/data/clinic";
+import { getClinic } from "@/data/clinic";
+import { getServices } from "@/data/services";
+import type { Locale } from "@/i18n/locales";
 import { bookingDefaultsFromUrl } from "@/lib/booking";
+import { getOpeningHours } from "@/lib/opening-hours";
+import { alternatesFor } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Book an Appointment",
-  description: "Request an appointment at Cedarline Clinic, Dubai. Our team will call you to confirm.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const [locale, t] = await Promise.all([getLocale(), getTranslations("Metadata")]);
+  return {
+    title: t("bookTitle"),
+    description: t("bookDescription"),
+    alternates: alternatesFor(locale, "/book"),
+  };
+}
 
-const steps = [
-  "Send your request using this form.",
-  "Our reception team calls you to confirm the time.",
-  "Come in 10 minutes early with your Emirates ID and insurance card.",
-];
+const steps = ["send", "call", "visit"] as const;
 
-export default function BookPage({ searchParams }: PageProps<"/book">) {
+export default async function BookPage({ searchParams }: PageProps<"/[locale]/book">) {
+  const [locale, t, tCommon, hours] = await Promise.all([
+    getLocale(),
+    getTranslations("BookPage"),
+    getTranslations("Common"),
+    getOpeningHours(),
+  ]);
+  const clinic = getClinic(locale);
+
   return (
     <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
-      <h1 className="text-4xl font-bold tracking-tight text-slate-900">Book an appointment</h1>
-      <p className="mt-3 max-w-2xl text-lg text-slate-600">
-        Tell us when you&apos;d like to come in and we&apos;ll call you to confirm.
-      </p>
+      <h1 className="text-4xl font-bold tracking-tight text-slate-900 rtl:tracking-normal">{t("title")}</h1>
+      <p className="mt-3 max-w-2xl text-lg text-slate-600">{t("intro")}</p>
 
       <div className="mt-10 grid gap-10 lg:grid-cols-3">
         <div className="lg:col-span-2">
           {/* The form needs ?service=, ?date= and ?time= from the URL, which are only known when the
               page is requested, so it sits inside Suspense while the rest of the page stays static. */}
           <Suspense fallback={<FormSkeleton />}>
-            <BookingFormFromUrl searchParams={searchParams} />
+            <BookingFormFromUrl searchParams={searchParams} locale={locale} clinicName={clinic.name} />
           </Suspense>
         </div>
 
         <aside className="h-fit space-y-6 rounded-2xl border border-slate-200 bg-slate-50 p-6">
           <div>
-            <h2 className="font-semibold text-slate-900">What happens next</h2>
-            <ol className="mt-3 list-decimal space-y-2 pl-5 text-slate-600">
+            <h2 className="font-semibold text-slate-900">{t("nextTitle")}</h2>
+            <ol className="mt-3 list-decimal space-y-2 ps-5 text-slate-600">
               {steps.map((step) => (
-                <li key={step}>{step}</li>
+                <li key={step}>{t(`steps.${step}`)}</li>
               ))}
             </ol>
           </div>
           <div>
             <h2 className="flex items-center gap-2 font-semibold text-slate-900">
-              <Clock className="size-4" aria-hidden="true" /> Opening hours
+              <Clock className="size-4" aria-hidden="true" /> {tCommon("openingHours")}
             </h2>
             <dl className="mt-2 space-y-1 text-sm text-slate-600">
-              {clinic.hours.map((row) => (
+              {hours.map((row) => (
                 <div key={row.days} className="flex justify-between gap-4">
                   <dt>{row.days}</dt>
                   <dd className="font-medium text-slate-800">{row.time}</dd>
@@ -57,7 +68,7 @@ export default function BookPage({ searchParams }: PageProps<"/book">) {
             </dl>
           </div>
           <p className="flex items-center gap-2 text-slate-700">
-            <Phone className="size-4" aria-hidden="true" /> Prefer to call? {clinic.phone}
+            <Phone className="size-4" aria-hidden="true" /> {t("preferToCall")} <span dir="ltr">{clinic.phone}</span>
           </p>
         </aside>
       </div>
@@ -71,13 +82,26 @@ export default function BookPage({ searchParams }: PageProps<"/book">) {
  * with the page. Reading them with useSearchParams in the browser meant the form only appeared
  * after all the JavaScript had loaded.
  */
-async function BookingFormFromUrl({ searchParams }: Pick<PageProps<"/book">, "searchParams">) {
+async function BookingFormFromUrl({
+  searchParams,
+  locale,
+  clinicName,
+}: Pick<PageProps<"/[locale]/book">, "searchParams"> & { locale: Locale; clinicName: string }) {
   // Checking ?date= needs today's date, which differs per request. connection()
   // makes sure the date is only read for a real visitor, never while Next.js
   // prerenders or prefetches the page.
   await connection();
   const defaults = bookingDefaultsFromUrl(await searchParams);
-  return <BookingForm initialService={defaults.service} initialDate={defaults.date} initialTime={defaults.time} />;
+  const services = getServices(locale).map(({ slug, name }) => ({ slug, name }));
+  return (
+    <BookingForm
+      services={services}
+      clinicName={clinicName}
+      initialService={defaults.service}
+      initialDate={defaults.date}
+      initialTime={defaults.time}
+    />
+  );
 }
 
 /** Placeholder with the same shape as the form, so nothing jumps when it loads. */

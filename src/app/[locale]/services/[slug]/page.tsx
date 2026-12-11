@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { getLocale, getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { CalendarCheck, CircleCheck, Clock, Wallet } from "lucide-react";
@@ -7,20 +7,27 @@ import { DoctorCard } from "@/components/doctor-card";
 import { JsonLd } from "@/components/json-ld";
 import { ServiceIcon } from "@/components/service-icon";
 import { getDoctorsForService } from "@/data/doctors";
-import { getService, services } from "@/data/services";
+import { getService, serviceSlugs } from "@/data/services";
+import { Link } from "@/i18n/navigation";
+import { alternatesFor } from "@/lib/seo";
 import { serviceBreadcrumbJsonLd, serviceJsonLd } from "@/lib/structured-data";
 
-// Static Site Generation (SSG): Next.js builds one HTML page per service at build time.
+// Static Site Generation (SSG): Next.js builds one HTML page per service at build time,
+// for each language (the [locale] values come from the layout's generateStaticParams).
 export function generateStaticParams() {
-  return services.map((service) => ({ slug: service.slug }));
+  return serviceSlugs.map((slug) => ({ slug }));
 }
 
-// Each service page gets its own title and description for search engines.
-export async function generateMetadata({ params }: PageProps<"/services/[slug]">): Promise<Metadata> {
-  const { slug } = await params;
-  const service = getService(slug);
-  if (!service) return { title: "Service not found" };
-  return { title: service.name, description: service.summary };
+// Each service page gets its own title, description and language links for search engines.
+export async function generateMetadata({ params }: PageProps<"/[locale]/services/[slug]">): Promise<Metadata> {
+  const [{ slug }, locale, t] = await Promise.all([params, getLocale(), getTranslations("Metadata")]);
+  const service = getService(slug, locale);
+  if (!service) return { title: t("serviceNotFound") };
+  return {
+    title: service.name,
+    description: service.summary,
+    alternates: alternatesFor(locale, `/services/${slug}`),
+  };
 }
 
 /**
@@ -31,18 +38,19 @@ export async function generateMetadata({ params }: PageProps<"/services/[slug]">
  * shell can be rebuilt at runtime when cached data changes (for example the
  * clinic notice).
  */
-export default function ServicePage({ params }: PageProps<"/services/[slug]">) {
+export default async function ServicePage({ params }: PageProps<"/[locale]/services/[slug]">) {
+  const t = await getTranslations("ServicePage");
   return (
-    <Suspense fallback={<ServiceSkeleton />}>
+    <Suspense fallback={<ServiceSkeleton loadingLabel={t("loading")} />}>
       <ServiceDetails params={params} />
     </Suspense>
   );
 }
 
-function ServiceSkeleton() {
+function ServiceSkeleton({ loadingLabel }: { loadingLabel: string }) {
   return (
     <div aria-busy="true" className="mx-auto max-w-6xl animate-pulse px-4 py-12 sm:px-6">
-      <p className="sr-only">Loading…</p>
+      <p className="sr-only">{loadingLabel}</p>
       <div className="h-4 w-40 rounded bg-slate-200" />
       <div className="mt-6 grid gap-10 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
@@ -56,21 +64,21 @@ function ServiceSkeleton() {
   );
 }
 
-async function ServiceDetails({ params }: Pick<PageProps<"/services/[slug]">, "params">) {
-  const { slug } = await params;
-  const service = getService(slug);
+async function ServiceDetails({ params }: Pick<PageProps<"/[locale]/services/[slug]">, "params">) {
+  const [{ slug }, locale, t] = await Promise.all([params, getLocale(), getTranslations("ServicePage")]);
+  const service = getService(slug, locale);
   if (!service) notFound(); // unknown slug -> 404 page
 
-  const serviceDoctors = getDoctorsForService(service.slug);
+  const serviceDoctors = getDoctorsForService(service.slug, locale);
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
-      <JsonLd data={serviceJsonLd(service)} />
-      <JsonLd data={serviceBreadcrumbJsonLd(service)} />
+      <JsonLd data={serviceJsonLd(service, locale)} />
+      <JsonLd data={serviceBreadcrumbJsonLd(service, locale, t("services"))} />
 
-      <nav aria-label="Breadcrumb" className="text-sm text-slate-500">
+      <nav aria-label={t("breadcrumbLabel")} className="text-sm text-slate-500">
         <Link href="/services" className="hover:text-brand-700">
-          Services
+          {t("services")}
         </Link>
         <span aria-hidden="true"> / </span>
         <span aria-current="page" className="text-slate-700">
@@ -83,10 +91,10 @@ async function ServiceDetails({ params }: Pick<PageProps<"/services/[slug]">, "p
           <span className="flex size-14 items-center justify-center rounded-2xl bg-brand-50 text-brand-700">
             <ServiceIcon name={service.icon} className="size-7" />
           </span>
-          <h1 className="mt-4 text-4xl font-bold tracking-tight text-slate-900">{service.name}</h1>
+          <h1 className="mt-4 text-4xl font-bold tracking-tight text-slate-900 rtl:tracking-normal">{service.name}</h1>
           <p className="mt-4 text-lg text-slate-600">{service.description}</p>
 
-          <h2 className="mt-10 text-xl font-semibold text-slate-900">What&apos;s included</h2>
+          <h2 className="mt-10 text-xl font-semibold text-slate-900">{t("included")}</h2>
           <ul className="mt-4 space-y-3">
             {service.includes.map((item) => (
               <li key={item} className="flex gap-3 text-slate-700">
@@ -100,27 +108,27 @@ async function ServiceDetails({ params }: Pick<PageProps<"/services/[slug]">, "p
           <dl className="space-y-4">
             <div className="flex items-center gap-3">
               <Clock className="size-5 text-brand-600" aria-hidden="true" />
-              <dt className="sr-only">Visit length</dt>
-              <dd className="text-slate-700">About {service.durationMinutes} minutes</dd>
+              <dt className="sr-only">{t("visitLength")}</dt>
+              <dd className="text-slate-700">{t("aboutMinutes", { minutes: service.durationMinutes })}</dd>
             </div>
             <div className="flex items-center gap-3">
               <Wallet className="size-5 text-brand-600" aria-hidden="true" />
-              <dt className="sr-only">Price</dt>
-              <dd className="text-slate-700">From AED {service.priceFrom}</dd>
+              <dt className="sr-only">{t("price")}</dt>
+              <dd className="text-slate-700">{t("fromPrice", { price: service.priceFrom })}</dd>
             </div>
           </dl>
           <Link
-            href={`/book?service=${service.slug}`}
+            href={{ pathname: "/book", query: { service: service.slug } }}
             className="mt-6 flex items-center justify-center gap-2 rounded-full bg-brand-700 px-6 py-3 font-semibold text-white transition hover:bg-brand-800"
           >
-            <CalendarCheck className="size-5" aria-hidden="true" /> Book this service
+            <CalendarCheck className="size-5" aria-hidden="true" /> {t("bookThis")}
           </Link>
         </aside>
       </div>
 
       {serviceDoctors.length > 0 && (
         <section className="mt-16">
-          <h2 className="text-2xl font-bold text-slate-900">Who you&apos;ll see</h2>
+          <h2 className="text-2xl font-bold text-slate-900">{t("whoYoullSee")}</h2>
           <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {serviceDoctors.map((doctor) => (
               <DoctorCard key={doctor.id} doctor={doctor} />

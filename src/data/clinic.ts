@@ -1,26 +1,45 @@
 // Basic clinic details used across the site (footer, booking page, structured data).
 // Cedarline Clinic is a fictional clinic created for a portfolio project.
-const street = "Al Wasl Road, Jumeirah";
-const city = "Dubai";
+import type { Locale, Localized } from "@/i18n/locales";
 
+/** Details that are the same in every language. */
 export const clinic = {
-  name: "Cedarline Clinic",
-  tagline: "Family healthcare in the heart of Dubai",
   phone: "+971 4 000 0000",
   email: "care@cedarline.example",
   url: "https://cedarline.example", // placeholder: change it to the real domain when the site is deployed
-  street,
-  city,
-  address: `${street}, ${city}, UAE`,
   hours: [
-    // "days" and "time" are shown to visitors; the other fields are for structured data.
+    // "days" is a key in the messages files (Common.days); the other fields are also used for structured data.
     {
-      days: "Saturday – Thursday",
-      time: "9:00 AM – 9:00 PM",
+      days: "satThu",
       dayOfWeek: ["Saturday", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday"],
       opens: "09:00",
       closes: "21:00",
     },
-    { days: "Friday", time: "2:00 PM – 9:00 PM", dayOfWeek: ["Friday"], opens: "14:00", closes: "21:00" },
+    { days: "fri", dayOfWeek: ["Friday"], opens: "14:00", closes: "21:00" },
   ],
-};
+} as const;
+
+/** Details written in each language. */
+const text = {
+  name: { en: "Cedarline Clinic", ar: "عيادة سيدرلاين" },
+  tagline: { en: "Family healthcare in the heart of Dubai", ar: "رعاية صحية للعائلة في قلب دبي" },
+  street: { en: "Al Wasl Road, Jumeirah", ar: "شارع الوصل، جميرا" },
+  city: { en: "Dubai", ar: "دبي" },
+  country: { en: "UAE", ar: "الإمارات العربية المتحدة" },
+} satisfies Record<string, Localized>;
+
+// Arabic uses its own comma.
+const separator: Localized = { en: ", ", ar: "، " };
+
+export function getClinic(locale: Locale) {
+  const street = text.street[locale];
+  const city = text.city[locale];
+  return {
+    ...clinic,
+    name: text.name[locale],
+    tagline: text.tagline[locale],
+    street,
+    city,
+    address: [street, city, text.country[locale]].join(separator[locale]),
+  };
+}
