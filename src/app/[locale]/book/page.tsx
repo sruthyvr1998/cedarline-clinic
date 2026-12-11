@@ -9,6 +9,7 @@ import { getClinic } from "@/data/clinic";
 import { getServices } from "@/data/services";
 import type { Locale } from "@/i18n/locales";
 import { bookingDefaultsFromUrl } from "@/lib/booking";
+import { confirmationEmailSettings } from "@/lib/confirmation-email";
 import { whatsappHref } from "@/lib/contact-links";
 import { getOpeningHours } from "@/lib/opening-hours";
 import { alternatesFor } from "@/lib/seo";
@@ -115,6 +116,8 @@ async function BookingFormFromUrl({
     <BookingForm
       services={services}
       clinicName={clinicName}
+      // Only the public site key goes to the browser; the secret key stays on the server.
+      turnstileSiteKey={confirmationEmailSettings()?.turnstileSiteKey}
       initialService={defaults.service}
       initialDate={defaults.date}
       initialTime={defaults.time}

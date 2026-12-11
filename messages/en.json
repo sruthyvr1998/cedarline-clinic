@@ -164,7 +164,23 @@
       "timeInvalid": "Please choose a valid time.",
       "notesLong": "Please keep notes under 500 characters.",
       "consentRequired": "Please agree so our team can contact you about this appointment."
-    }
+    },
+    "emailHint": "We'll email you a confirmation.",
+    "verificationRequired": "Please wait for the security check below to finish, then send again.",
+    "verificationFailed": "The security check didn't work. Please try again, or call us.",
+    "emailOnItsWay": "A confirmation email is on its way to <address>{email}</address>. If you can't see it in a few minutes, check your spam folder."
+  },
+  "Email": {
+    "subject": "Your appointment request at {clinic} – {reference}",
+    "heading": "We've received your appointment request",
+    "intro": "Thank you. Our reception team will call you to confirm the time.",
+    "reference": "Reference",
+    "service": "Service",
+    "date": "Date",
+    "time": "Time",
+    "change": "Need to change something? Call us on <phone>{number}</phone>.",
+    "notYou": "Didn't ask for this? You can ignore this email: someone may have typed your address by mistake.",
+    "demoNote": "Demo project: {clinic} is not a real clinic, and no appointment has been booked."
   },
   "Contact": {
     "eyebrow": "Contact",

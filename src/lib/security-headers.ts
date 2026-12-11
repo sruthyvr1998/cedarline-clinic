@@ -3,8 +3,9 @@
  *
  * Content Security Policy: the browser only runs scripts and loads styles,
  * images, fonts and connections from this site, never from another domain,
- * and other sites can't put our pages in a frame. The one exception is the
- * OpenStreetMap map on the contact page, allowed only as a frame (frame-src).
+ * and other sites can't put our pages in a frame. Two exceptions: the
+ * OpenStreetMap map on the contact page (a frame only), and Cloudflare Turnstile,
+ * the spam check on the booking form (its script and its frame).
  *
  * Why 'unsafe-inline' for scripts: our pages are prerendered once at build time
  * (static shell / Partial Prerendering), and Next.js puts small inline scripts
@@ -18,14 +19,16 @@ export function contentSecurityPolicy(isDev: boolean): string {
   return [
     "default-src 'self'",
     // Development only: the dev server's fast refresh needs eval().
-    `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
+    // Cloudflare Turnstile's script, for the spam check on the booking form.
+    `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} https://challenges.cloudflare.com`,
     // styled-components (booking widget preview) and next/font add inline <style> tags.
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' blob: data:",
     "font-src 'self'",
     "connect-src 'self'",
-    // The contact page map. It runs in its own frame, so its scripts can't touch our page.
-    "frame-src https://www.openstreetmap.org",
+    // The contact page map and the Turnstile check. Each runs in its own frame, so its
+    // scripts can't touch our page.
+    "frame-src https://www.openstreetmap.org https://challenges.cloudflare.com",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

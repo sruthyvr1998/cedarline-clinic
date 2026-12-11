@@ -8,9 +8,15 @@ it("only allows this site's own scripts, and blocks frames, plugins and outside 
   expect(csp).toContain("object-src 'none'");
   expect(csp).toContain("base-uri 'self'");
   expect(csp).toContain("form-action 'self'");
-  // The only other domain anywhere in the policy: the OpenStreetMap map, and only as a frame.
-  expect(csp.match(/https?:\/\/[^\s;]+/g)).toEqual(["https://www.openstreetmap.org"]);
-  expect(csp).toContain("frame-src https://www.openstreetmap.org");
+  // Only two outside domains, each only where it's needed: the OpenStreetMap map (a frame) and
+  // Cloudflare Turnstile, the booking form's spam check (its script and its frame).
+  const directives = Object.fromEntries(csp.split("; ").map((part) => [part.split(" ")[0], part]));
+  expect(new Set(csp.match(/https?:\/\/[^\s;]+/g))).toEqual(
+    new Set(["https://www.openstreetmap.org", "https://challenges.cloudflare.com"]),
+  );
+  expect(directives["frame-src"]).toBe("frame-src https://www.openstreetmap.org https://challenges.cloudflare.com");
+  expect(directives["script-src"]).toBe("script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com");
+  expect(directives["connect-src"]).toBe("connect-src 'self'");
 });
 
 it("allows eval() only in development", () => {

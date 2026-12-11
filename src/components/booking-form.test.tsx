@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { requestAppointment } from "@/app/[locale]/book/actions";
 import { getServices } from "@/data/services";
@@ -10,10 +10,23 @@ import { BookingForm } from "./booking-form";
 jest.mock("@/app/[locale]/book/actions", () => ({ requestAppointment: jest.fn() }));
 const mockRequest = jest.mocked(requestAppointment);
 
+// next/script can't load Cloudflare's script in tests: this stand-in says "loaded" straight away,
+// and a fake window.turnstile plays Cloudflare's part.
+jest.mock("next/script", () => {
+  const { useEffect } = jest.requireActual<typeof import("react")>("react");
+  return {
+    __esModule: true,
+    default: function MockScript({ onReady }: { onReady?: () => void }) {
+      useEffect(() => onReady?.(), [onReady]);
+      return null;
+    },
+  };
+});
+
 const WEDNESDAY = "2026-12-09";
 const FRIDAY = "2026-12-11";
 
-type Defaults = { initialService?: string; initialDate?: string; initialTime?: string };
+type Defaults = { initialService?: string; initialDate?: string; initialTime?: string; turnstileSiteKey?: string };
 
 function renderForm({ initialService = "", ...defaults }: Defaults = {}, locale: Locale = "en") {
   const services = getServices(locale).map(({ slug, name }) => ({ slug, name }));
@@ -96,7 +109,14 @@ it("removes morning times, and a chosen morning time, when the date is a Friday"
 });
 
 it("sends a valid request and shows the confirmation", async () => {
-  mockRequest.mockResolvedValue({ ok: true, reference: "CC-1234ABCD", service: "dental-care", date: WEDNESDAY, time: "10:00" });
+  mockRequest.mockResolvedValue({
+    ok: true,
+    reference: "CC-1234ABCD",
+    service: "dental-care",
+    date: WEDNESDAY,
+    time: "10:00",
+    confirmationEmail: false,
+  });
   const user = setup("dental-care");
   await fillValidForm(user);
   await user.click(submit());
@@ -107,8 +127,12 @@ it("sends a valid request and shows the confirmation", async () => {
   expect(confirmation).toHaveTextContent("Dental Care");
   expect(confirmation).toHaveTextContent("Wednesday, 9 December 2026");
   expect(confirmation).toHaveTextContent("10:00 AM");
+  expect(confirmation).not.toHaveTextContent("confirmation email"); // emails are off in this test
   expect(mockRequest).toHaveBeenCalledTimes(1);
-  expect(mockRequest).toHaveBeenCalledWith(expect.objectContaining({ service: "dental-care", date: WEDNESDAY }));
+  expect(mockRequest).toHaveBeenCalledWith(
+    expect.objectContaining({ service: "dental-care", date: WEDNESDAY }),
+    { locale: "en", turnstileToken: undefined },
+  );
 });
 
 it("shows errors that come back from the server", async () => {
@@ -128,6 +152,86 @@ it("keeps the patient's answers and shows a message when the request fails", asy
 
   expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong.");
   expect(screen.getByLabelText("Full name")).toHaveValue("Test Patient");
+});
+
+describe("with confirmation emails switched on", () => {
+  const turnstile = { render: jest.fn(), reset: jest.fn(), remove: jest.fn() };
+  const solveCheck = (token: string) => act(() => turnstile.render.mock.calls.at(-1)[1].callback(token));
+
+  beforeEach(() => {
+    turnstile.render.mockReset().mockReturnValue("widget-1");
+    turnstile.reset.mockReset();
+    window.turnstile = turnstile;
+  });
+
+  afterEach(() => {
+    delete window.turnstile;
+  });
+
+  function setupWithCheck(locale: Locale = "en") {
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    renderForm({ initialService: "dental-care", turnstileSiteKey: "test-site-key" }, locale);
+    return user;
+  }
+
+  it("shows the spam check in the page's language, and says an email will follow", () => {
+    setupWithCheck();
+    expect(turnstile.render).toHaveBeenCalledWith(
+      expect.any(HTMLElement),
+      expect.objectContaining({ sitekey: "test-site-key", language: "en" }),
+    );
+    expect(screen.getByLabelText("Email")).toHaveAccessibleDescription("We'll email you a confirmation.");
+  });
+
+  it("waits for the spam check before sending", async () => {
+    const user = setupWithCheck();
+    await fillValidForm(user);
+    await user.click(submit());
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Please wait for the security check");
+    expect(mockRequest).not.toHaveBeenCalled();
+  });
+
+  it("sends the token and the page's language, then says where the email is going", async () => {
+    mockRequest.mockResolvedValue({
+      ok: true,
+      reference: "CC-1234ABCD",
+      service: "dental-care",
+      date: WEDNESDAY,
+      time: "10:00",
+      confirmationEmail: true,
+    });
+    const user = setupWithCheck();
+    await fillValidForm(user);
+    solveCheck("token-1");
+    await user.click(submit());
+
+    const confirmation = await screen.findByRole("status");
+    expect(confirmation).toHaveTextContent("A confirmation email is on its way to patient@example.com.");
+    expect(within(confirmation).getByText("patient@example.com")).toHaveAttribute("dir", "ltr");
+    expect(mockRequest).toHaveBeenCalledWith(expect.anything(), { locale: "en", turnstileToken: "token-1" });
+  });
+
+  it("asks Cloudflare for a new token when the server rejects the check", async () => {
+    mockRequest.mockResolvedValue({ ok: false, fieldErrors: {}, formError: "verificationFailed" });
+    const user = setupWithCheck();
+    await fillValidForm(user);
+    solveCheck("token-1");
+    await user.click(submit());
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("The security check didn't work.");
+    expect(turnstile.reset).toHaveBeenCalledWith("widget-1");
+
+    // The used token is gone: sending again waits for a new one.
+    await user.click(submit());
+    expect(screen.getByRole("alert")).toHaveTextContent("Please wait for the security check");
+    expect(mockRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the check in Arabic on Arabic pages", () => {
+    setupWithCheck("ar");
+    expect(turnstile.render).toHaveBeenCalledWith(expect.any(HTMLElement), expect.objectContaining({ language: "ar" }));
+  });
 });
 
 describe("in Arabic", () => {

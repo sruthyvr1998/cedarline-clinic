@@ -42,6 +42,9 @@ doctor profiles and an online appointment booking form.
   - Pre-selects the service when you come from a service page (`/book?service=dental-care`), and the service,
     date and time when you come from the booking widget. The server ignores any value that is unknown, in the
     past or closed, so an edited link still opens a working form.
+- **Booking confirmation email (optional):** the patient gets an email in their language with the reference,
+  service, date and time, sent with Nodemailer through Gmail and protected by a Cloudflare Turnstile spam check.
+  See [Booking confirmation email](#booking-confirmation-email).
 - **Accessibility:** one `<h1>` per page, labels on every field, errors linked with `aria-describedby`, a skip
   link, `aria-current` on the active menu link, keyboard-friendly navigation, and links that open a new tab say so
   to screen readers.
@@ -98,6 +101,52 @@ Try it at `/partners` (live preview) and `/widget/demo.html` (a made-up partner 
 | **Responsive** | A CSS container query switches the time grid from three columns to two when the widget is placed in a narrow column, whatever the screen size. |
 
 Size: about 253 KB minified, 82 KB compressed (gzip), mostly React and styled-components.
+
+## Booking confirmation email
+
+After a booking request, the patient gets an email at the address they typed, in the language of the page:
+
+```
+From:    Cedarline Clinic (demo)
+Subject: Your appointment request at Cedarline Clinic – CC-5194D349
+
+We've received your appointment request
+Thank you. Our reception team will call you to confirm the time.
+
+Reference   CC-5194D349
+Service     Dental Care
+Date        Monday, 14 December 2026
+Time        10:00 AM
+
+Need to change something? Call us on +971 4 000 0000.
+Didn't ask for this? You can ignore this email: someone may have typed your address by mistake.
+```
+
+**How it works**
+
+1. The booking form shows a Cloudflare Turnstile check (`src/components/turnstile-check.tsx`). It runs by itself
+   for most visitors and gives the form a one-time token.
+2. The Server Action (`src/app/[locale]/book/actions.ts`) checks the form with Zod, then sends the token to
+   Cloudflare (`src/lib/turnstile.ts`). If the check fails, nothing is accepted and the form asks the visitor to
+   try again.
+3. The Server Action answers the visitor at once, and sends the email afterwards with `after()` from
+   `next/server`, so the visitor never waits for Gmail.
+4. Nodemailer sends the email through Gmail's SMTP server with an app password (`src/lib/confirmation-email.ts`).
+   The email has a plain text and an HTML version (`src/lib/confirmation-email-content.ts`), with `lang` and
+   `dir="rtl"` for Arabic.
+5. If Gmail fails, the server logs the booking reference and the error code (`EAUTH`), never the email address.
+
+**Design decisions**
+
+| Decision | Why |
+| --- | --- |
+| **Nothing the visitor typed is in the email** | Anyone can type any address into the form. If the email repeated the name or notes, the form could be used to send strangers a message from the clinic. The email only has the reference and values from fixed lists (service, date, time) that the server has checked. |
+| **All or nothing** | Emails are on only when all four settings are set: `GMAIL_USER`, `GMAIL_APP_PASSWORD`, `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`. Without the spam check, a bot could make the clinic's Gmail send emails to any address. With any setting missing (as in GitHub Actions), bookings still work and no email is sent. |
+| **The check fails closed** | A Turnstile token is used once, lasts 5 minutes and is at most 2,048 characters. If Cloudflare can't be reached in 10 seconds or answers anything but `success: true`, the booking is refused. |
+| **Only the public key reaches the browser** | The booking page passes `TURNSTILE_SITE_KEY` to the form. The secret and the Gmail details stay in `server-only` modules. |
+| **A demo Gmail account** | A new Gmail account made only for this project, never a personal one, with an app password (it needs 2-Step Verification). Gmail allows about 500 emails a day, which is plenty for a demo. |
+| **Nothing is stored** | The booking and the email address are not saved anywhere. |
+| **Accessible** | The email field says "We'll email you a confirmation" (`aria-describedby`), the check's messages are read out by screen readers, and the widget follows the page's language. On narrow screens it switches to its compact size. |
 
 ## Clinic notice: caching
 
@@ -228,7 +277,7 @@ widget, which partner sites embed in their own pages.
 
 | Measure | Where | Why |
 | --- | --- | --- |
-| **Content Security Policy** | `src/lib/security-headers.ts`, applied in `next.config.ts` | Scripts, styles, images, fonts and connections may only come from this site. No plugins (`object-src 'none'`), no framing (`frame-ancestors 'none'`), no changing `<base>`, and forms can only post to this site. The one outside domain is the contact page map: `frame-src https://www.openstreetmap.org`. |
+| **Content Security Policy** | `src/lib/security-headers.ts`, applied in `next.config.ts` | Scripts, styles, images, fonts and connections may only come from this site. No plugins (`object-src 'none'`), no framing (`frame-ancestors 'none'`), no changing `<base>`, and forms can only post to this site. The outside domains are the contact page map (`frame-src https://www.openstreetmap.org`) and the Turnstile spam check (`script-src` and `frame-src https://challenges.cloudflare.com`). |
 | **The map frame** | `src/app/[locale]/contact/page.tsx` | The map runs in a sandboxed `<iframe>` (scripts and new tabs only), so it can't touch our page. It loads lazily, only when it's near the screen. |
 | **Why `'unsafe-inline'` for scripts** | same | The pages are prerendered once (static shell). Next.js puts small inline scripts in that HTML. A stricter nonce-based CSP needs a new nonce per request, which means rendering every page per request and giving up the static shell. For a public site with no third-party scripts, we keep static rendering and still block scripts from other domains. |
 | **Zod `jitless` mode** | `src/lib/zod.ts` | Zod normally tests whether `eval` works. The CSP blocks it and the browser reports a violation, so that test is turned off. |
@@ -239,24 +288,32 @@ widget, which partner sites embed in their own pages.
 | **Secrets compared in constant time** | `src/lib/secure-compare.ts` | The staff password and the webhook secret are compared with `timingSafeEqual`, so response times don't reveal partly correct guesses. |
 | **`server-only`** | data, auth and comparison modules | The build fails if a Client Component imports code that reads secrets or files. |
 | **Validation on the server** | Zod schemas in every Server Action and the webhook | Nothing from the browser is trusted. |
+| **Spam check before email** | `src/lib/turnstile.ts`, `src/app/[locale]/book/actions.ts` | Cloudflare Turnstile is checked on the server before a booking that sends an email is accepted. It fails closed. |
+| **The email can't carry a message** | `src/lib/confirmation-email-content.ts` | Nothing the visitor typed goes into the email, and every value is HTML-escaped. See [Booking confirmation email](#booking-confirmation-email). |
 
 Not included, because this is a demo: one shared staff password instead of personal accounts, and no limit on
 sign-in attempts. A real clinic would add both.
 
 ## Testing
 
-Jest and React Testing Library. `npm test` runs 124 tests:
+Jest and React Testing Library. `npm test` runs 152 tests:
 
 - **Booking widget** (`widget/src/*.test.ts(x)`): only open times (afternoons on Fridays), the booking link, the
   `cedarline:continue` event, rendering inside a Shadow DOM with its CSS kept there, waiting until it is near the
   screen, picking up elements added later, and the design tokens matching the website.
 - **Booking rules** (`src/lib/booking.test.ts`, `src/lib/slots.test.ts`): phone numbers, dates, Friday hours, the
   Dubai time zone, and which `?service=`, `?date=` and `?time=` values the booking page accepts.
-- **Server Action** (`src/app/[locale]/book/actions.test.ts`): the rules are checked again on the server, and
-  personal details are never logged.
+- **Server Action** (`src/app/[locale]/book/actions.test.ts`): the rules are checked again on the server,
+  personal details are never logged, the spam check runs only after the form is valid, a failed check refuses
+  the booking, the email is sent after the answer (in Arabic from an Arabic page), and a Gmail failure is logged
+  without the address.
 - **Booking form** (`src/components/booking-form.test.tsx`): error messages, keyboard focus, Friday times, the
-  confirmation, choices filled in from the widget, what happens when the request fails, and the Arabic version
-  (labels, errors, "2:00 م", phone and email typed left to right).
+  confirmation, choices filled in from the widget, what happens when the request fails, the Arabic version
+  (labels, errors, "2:00 م", phone and email typed left to right), and, with emails on: the email hint, waiting
+  for the spam check, a failed check, a fresh token after an error, and "A confirmation email is on its way".
+- **Confirmation email** (`src/lib/confirmation-email*.test.ts`, `src/lib/turnstile.test.ts`): the email in
+  English and Arabic, HTML escaping, no typed-in text, the all-or-nothing settings, the Gmail sender, and the
+  Turnstile check (missing, too long, refused, network errors).
 - **Header** (`src/components/site-header.test.tsx`): the active link, the mobile menu (with its "Call us"
   button), the Contact link, and the link to the same page in the other language.
 - **Contact links** (`src/lib/contact-links.test.ts`, `src/components/whatsapp-button.test.tsx`): `tel:` and
@@ -305,8 +362,8 @@ results, not data from real visitors.
 ## Tech stack
 
 Next.js 16 (App Router, Cache Components, Partial Prefetching, Proxy) · React 19 · TypeScript · Tailwind CSS 4 ·
-next-intl · Zod · styled-components · Webpack 5 · Web Crypto API · Jest · React Testing Library · GitHub Actions ·
-lucide-react icons
+next-intl · Zod · styled-components · Webpack 5 · Nodemailer · Cloudflare Turnstile · Web Crypto API · Jest ·
+React Testing Library · GitHub Actions · lucide-react icons
 
 ## Project structure
 
@@ -322,7 +379,7 @@ src/
       services/[slug]/       One page per service (SSG)
       doctors/page.tsx       Doctors
       book/page.tsx          Booking page
-      book/actions.ts        Server Action that validates and accepts a booking request
+      book/actions.ts        Server Action: validates a booking, checks Turnstile, sends the email after answering
       contact/page.tsx       Contact: call, WhatsApp, email, directions, opening hours and the map
       partners/page.tsx      For Partners: embed code and a live preview of the widget
       error.tsx              Error page with "Try again"
@@ -339,6 +396,10 @@ src/
   data/                      Clinic details, services, doctors (both languages), and the cached notice (notice.ts)
   components/whatsapp-button.tsx  The floating WhatsApp button
   components/phone-link.tsx  A phone number that starts a call when tapped
+  components/turnstile-check.tsx  The Cloudflare Turnstile spam check on the booking form
+  lib/turnstile.ts           Checks a Turnstile token with Cloudflare (server only)
+  lib/confirmation-email.ts  Email settings and sending through Gmail with Nodemailer (server only)
+  lib/confirmation-email-content.ts  The email's subject, plain text and HTML in both languages
   lib/contact-links.ts       tel:, mailto:, WhatsApp, map and directions links
   lib/intl.ts                Dates, times, language names and lists for each language (Intl)
   lib/seo.ts                 Canonical and hreflang links
@@ -362,7 +423,7 @@ widget/
 
 ```bash
 npm install
-cp .env.example .env.local   # then fill in the staff password and the two secrets
+cp .env.example .env.local   # fill in the staff password and the two secrets (and, optionally, the demo Gmail)
 npm run dev          # http://localhost:3000 (builds the widget first); staff editor at /staff
 npm run dev:widget   # widget dev server with the demo page: http://localhost:3001/demo.html
 npm run build        # production build: the widget (Webpack), then the site (Next.js)

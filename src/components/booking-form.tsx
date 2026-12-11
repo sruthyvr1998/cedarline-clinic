@@ -27,8 +27,10 @@ import {
 } from "@/lib/booking";
 import { formatIsoDate, formatTimeOfDay } from "@/lib/intl";
 import { requestAppointment, type BookingResult } from "@/app/[locale]/book/actions";
+import { TurnstileCheck } from "@/components/turnstile-check";
 
-type Confirmation = Extract<BookingResult, { ok: true }>;
+/** The answer from the server, plus the address the confirmation email goes to. */
+type Confirmation = Extract<BookingResult, { ok: true }> & { email: string };
 
 /** A service in the page's language, for the dropdown. */
 export type ServiceOption = { slug: string; name: string };
@@ -65,6 +67,8 @@ function useIsReady(): boolean {
 type BookingFormProps = {
   services: ServiceOption[];
   clinicName: string;
+  /** Set when confirmation emails are switched on: the form then shows the Turnstile spam check. */
+  turnstileSiteKey?: string;
   initialService: string;
   initialDate?: string;
   initialTime?: string;
@@ -95,10 +99,12 @@ function BookingRequestForm({
   defaults,
   services,
   clinicName,
+  turnstileSiteKey,
 }: {
   defaults: BookingDefaults;
   services: ServiceOption[];
   clinicName: string;
+  turnstileSiteKey?: string;
 }) {
   const t = useTranslations("BookingForm");
   const locale = useLocale();
@@ -110,6 +116,16 @@ function BookingRequestForm({
   const [today] = useState(() => todayInDubai());
   const formRef = useRef<HTMLFormElement>(null);
   const isReady = useIsReady();
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [turnstileReset, setTurnstileReset] = useState(0);
+  const emailsOn = !!turnstileSiteKey;
+
+  /** Each spam-check token works once: after any answer except success, get a new one. */
+  function newTurnstileToken() {
+    if (!emailsOn) return;
+    setTurnstileToken(null);
+    setTurnstileReset((count) => count + 1);
+  }
 
   const fridayOpening = formatTimeOfDay(locale, FRIDAY_OPENING);
 
@@ -152,18 +168,28 @@ function BookingRequestForm({
       return;
     }
 
-    // 2. Send to the Server Action, which checks the same rules again on the server.
+    // 2. With confirmation emails on, the spam check must have given us a token.
+    if (emailsOn && !turnstileToken) {
+      setFormMessage(t("verificationRequired"));
+      return;
+    }
+
+    // 3. Send to the Server Action, which checks the same rules again on the server.
+    const email = values.email;
     startTransition(async () => {
       try {
-        const result = await requestAppointment(values);
+        const result = await requestAppointment(values, { locale, turnstileToken: turnstileToken ?? undefined });
         if (result.ok) {
-          setConfirmation(result);
+          setConfirmation({ ...result, email });
           setValues(emptyForm());
           setErrors({});
         } else {
-          showErrors(result.fieldErrors);
+          newTurnstileToken();
+          if (result.formError === "verificationFailed") setFormMessage(t("verificationFailed"));
+          else showErrors(result.fieldErrors);
         }
       } catch {
+        newTurnstileToken();
         setFormMessage(t("failed"));
       }
     });
@@ -194,6 +220,19 @@ function BookingRequestForm({
             <dd className="font-medium text-slate-900">{formatTimeOfDay(locale, confirmation.time)}</dd>
           </div>
         </dl>
+        {confirmation.confirmationEmail && (
+          <p className="mx-auto mt-4 max-w-sm text-sm text-slate-600">
+            {t.rich("emailOnItsWay", {
+              email: confirmation.email,
+              // An email address is written left to right, also on Arabic pages.
+              address: (chunks) => (
+                <span dir="ltr" className="font-medium text-slate-900">
+                  {chunks}
+                </span>
+              ),
+            })}
+          </p>
+        )}
         <button
           type="button"
           className="mt-6 rounded-full border border-brand-600 px-5 py-2 font-semibold text-brand-700 hover:bg-white"
@@ -255,7 +294,12 @@ function BookingRequestForm({
             />
           </Field>
 
-          <Field id="email" label={t("email")} error={errorText(errors.email?.[0])}>
+          <Field
+            id="email"
+            label={t("email")}
+            hint={emailsOn ? t("emailHint") : undefined}
+            error={errorText(errors.email?.[0])}
+          >
             <input
               id="email"
               name="email"
@@ -265,7 +309,7 @@ function BookingRequestForm({
               value={values.email}
               onChange={(e) => update("email", e.target.value)}
               aria-invalid={!!errors.email}
-              aria-describedby={errors.email ? "email-error" : undefined}
+              aria-describedby={errors.email ? "email-error" : emailsOn ? "email-hint" : undefined}
               className={`${inputClass} ${ltrInputClass} ${errors.email ? "border-red-500" : "border-slate-300"}`}
             />
           </Field>
@@ -376,6 +420,15 @@ function BookingRequestForm({
             </p>
           )}
         </div>
+
+        {turnstileSiteKey && (
+          <TurnstileCheck
+            siteKey={turnstileSiteKey}
+            locale={locale}
+            resetKey={turnstileReset}
+            onToken={setTurnstileToken}
+          />
+        )}
 
         <button
           type="submit"
