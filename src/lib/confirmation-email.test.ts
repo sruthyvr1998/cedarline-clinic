@@ -1,6 +1,11 @@
 /** @jest-environment node */
 import nodemailer from "nodemailer";
-import { confirmationEmailSettings, sendClinicNotification, sendConfirmationEmail } from "./confirmation-email";
+import {
+  confirmationEmailSettings,
+  isTurnstileTestKey,
+  sendClinicNotification,
+  sendConfirmationEmail,
+} from "./confirmation-email";
 
 // Never talk to Gmail in tests.
 jest.mock("nodemailer", () => ({ __esModule: true, default: { createTransport: jest.fn() } }));
@@ -37,6 +42,60 @@ describe("settings", () => {
     delete process.env[key];
     expect(confirmationEmailSettings()).toBeNull();
   });
+
+  describe("on Vercel", () => {
+    const testKeys = {
+      TURNSTILE_SITE_KEY: "1x00000000000000000000AA",
+      TURNSTILE_SECRET_KEY: "1x0000000000000000000000000000000AA",
+    };
+    let warn: jest.SpyInstance;
+    beforeEach(() => {
+      warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    });
+    afterEach(() => {
+      delete process.env.VERCEL_ENV;
+      warn.mockRestore();
+    });
+
+    it.each(["production", "preview"])("are off in %s with Cloudflare's test keys, which always pass", (env) => {
+      Object.assign(process.env, testKeys, { VERCEL_ENV: env });
+      expect(confirmationEmailSettings()).toBeNull();
+    });
+
+    it("says why in the server log, once per server process (not once per page)", async () => {
+      Object.assign(process.env, testKeys, { VERCEL_ENV: "production" });
+      await jest.isolateModulesAsync(async () => {
+        const fresh = await import("./confirmation-email"); // a new server process, in effect
+        fresh.confirmationEmailSettings();
+        fresh.confirmationEmailSettings();
+      });
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining("test keys can't be used on Vercel"));
+    });
+
+    it("are on with real keys", () => {
+      Object.assign(process.env, { VERCEL_ENV: "production" });
+      expect(confirmationEmailSettings()).not.toBeNull();
+    });
+
+    it("allow the test keys on a laptop", () => {
+      Object.assign(process.env, testKeys);
+      expect(confirmationEmailSettings()).not.toBeNull();
+    });
+  });
+});
+
+it("recognises Cloudflare's published test keys", () => {
+  for (const key of [
+    "1x00000000000000000000AA",
+    "2x00000000000000000000AB",
+    "3x00000000000000000000FF",
+    "1x0000000000000000000000000000000AA",
+    "2x0000000000000000000000000000000AA",
+  ]) {
+    expect(isTurnstileTestKey(key)).toBe(true);
+  }
+  expect(isTurnstileTestKey("0x4AAAAAAAMadeUpSiteKey")).toBe(false); // the shape of a real site key
 });
 
 it("sends the email through Gmail, from the demo account to the patient", async () => {

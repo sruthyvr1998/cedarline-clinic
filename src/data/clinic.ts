@@ -2,6 +2,22 @@
 // Cedarline Clinic is a fictional clinic created for a portfolio project.
 import type { Locale, Localized } from "@/i18n/locales";
 
+/**
+ * The site's public address, for canonical links, hreflang, the sitemap, JSON-LD and the widget's
+ * embed code. In this order:
+ * 1. NEXT_PUBLIC_SITE_URL, if set (for example a custom domain later);
+ * 2. on Vercel, VERCEL_PROJECT_PRODUCTION_URL: the live site's domain. Vercel sets it in preview
+ *    builds too, so previews point search engines at the live site, not at themselves;
+ * 3. otherwise a placeholder (on a laptop and in GitHub Actions).
+ */
+export function siteUrl(env: Record<string, string | undefined> = process.env): string {
+  const custom = env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/+$/, "");
+  if (custom) return custom;
+  const vercel = env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
+  if (vercel) return `https://${vercel}`;
+  return "https://cedarline.example";
+}
+
 /** Details that are the same in every language. */
 export const clinic = {
   phone: "+971 4 000 0000",
@@ -10,7 +26,7 @@ export const clinic = {
   email: "care@cedarline.example",
   // A point on Al Wasl Road (Jumeirah 2) for the map and directions. The clinic itself is fictional.
   location: { latitude: 25.1907, longitude: 55.2424 },
-  url: "https://cedarline.example", // placeholder: change it to the real domain when the site is deployed
+  url: siteUrl(),
   hours: [
     // "days" is a key in the messages files (Common.days); the other fields are also used for structured data.
     {

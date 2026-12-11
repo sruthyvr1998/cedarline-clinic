@@ -20,6 +20,8 @@ export type ConfirmationEmailSettings = {
  * use the form to make the clinic's Gmail send emails to any address. So it's all or nothing:
  * with any setting missing (as in GitHub Actions), bookings work and no email is sent.
  */
+let warnedAboutTestKeys = false;
+
 export function confirmationEmailSettings(): ConfirmationEmailSettings | null {
   const gmailUser = process.env.GMAIL_USER?.trim();
   // Google shows app passwords in groups ("abcd efgh ijkl mnop"); the spaces aren't part of it.
@@ -27,7 +29,22 @@ export function confirmationEmailSettings(): ConfirmationEmailSettings | null {
   const turnstileSiteKey = process.env.TURNSTILE_SITE_KEY?.trim();
   const turnstileSecretKey = process.env.TURNSTILE_SECRET_KEY?.trim();
   if (!gmailUser || !gmailAppPassword || !turnstileSiteKey || !turnstileSecretKey) return null;
+  // Cloudflare's test keys always pass. That's fine on a laptop, but on a public Vercel site it would
+  // let bots send emails from the demo Gmail. There, emails stay off until real keys are set.
+  const onVercel = process.env.VERCEL_ENV === "production" || process.env.VERCEL_ENV === "preview";
+  if (onVercel && (isTurnstileTestKey(turnstileSiteKey) || isTurnstileTestKey(turnstileSecretKey))) {
+    if (!warnedAboutTestKeys) {
+      console.warn("[booking] confirmation emails are off: Cloudflare's Turnstile test keys can't be used on Vercel");
+      warnedAboutTestKeys = true; // once per server process, not once per page
+    }
+    return null;
+  }
   return { gmailUser, gmailAppPassword, turnstileSiteKey, turnstileSecretKey };
+}
+
+/** Cloudflare's published test keys, e.g. 1x00000000000000000000AA and 1x0000000000000000000000000000000AA. */
+export function isTurnstileTestKey(key: string): boolean {
+  return /^[123]x0+[A-F]{2}$/.test(key);
 }
 
 /** Gmail's SMTP server (free, about 500 emails a day), signed in with the demo account's app password. */

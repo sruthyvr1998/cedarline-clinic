@@ -371,7 +371,7 @@ sign-in attempts. A real clinic would add both.
 
 ## Testing
 
-Jest and React Testing Library. `npm test` runs 195 tests:
+Jest and React Testing Library. `npm test` runs 204 tests:
 
 - **Booking widget** (`widget/src/*.test.ts(x)`): only open times (afternoons on Fridays), the booking link (with
   the partner's website as UTM tags), the
@@ -391,7 +391,9 @@ Jest and React Testing Library. `npm test` runs 195 tests:
   the lead source goes with the request, and `generate_lead` is sent only with permission.
 - **Confirmation email** (`src/lib/confirmation-email*.test.ts`, `src/lib/turnstile.test.ts`): the email in
   English and Arabic, HTML escaping, no typed-in text, the all-or-nothing settings, the Gmail sender, and the
-  Turnstile check (missing, too long, refused, network errors); the clinic's email (`src/lib/clinic-notification-content.test.ts`).
+  Turnstile check (missing, too long, refused, network errors); the clinic's email (`src/lib/clinic-notification-content.test.ts`);
+  and on Vercel, emails stay off with Cloudflare's test keys.
+- **Site address** (`src/data/clinic.test.ts`): the live Vercel domain, a custom domain, or the placeholder.
 - **Lead tracking** (`src/lib/lead-source.test.ts`): UTM tags, Google Ads clicks, search engines, social networks,
   other websites and direct visits; unsafe values dropped; which visit wins in `sessionStorage`; blocked storage.
 - **Analytics** (`src/lib/analytics.test.ts`, `src/components/analytics.test.tsx`): nothing from Google before a
@@ -500,6 +502,7 @@ src/
   lib/booking.ts             Booking rules (Zod schema) shared by the browser and the server
   lib/slots.ts               Opening rules (time slots, Fridays, 60-day window) shared with the widget
   lib/structured-data.ts     JSON-LD for the clinic, services and breadcrumbs
+vercel.json                  Vercel build command (widget first, then the site)
 widget/
   src/index.ts               Script entry: finds the widget elements on the partner page
   src/mount.tsx              Renders the widget inside a Shadow DOM
@@ -509,6 +512,33 @@ widget/
   demo.html                  A made-up partner page for trying the widget
   webpack.config.mjs         Webpack build -> public/widget/cedarline-widget.js
 ```
+
+## Deployment (Vercel)
+
+The site runs on Vercel's free Hobby plan, connected to this GitHub repository: every push to `main` is built
+and published, and every pull request gets its own preview link. `vercel.json` makes Vercel run
+`npm run build`, which builds the booking widget (Webpack) before the site (Next.js).
+
+**What works on the live site, and what is switched off**
+
+| Feature | Live | Why |
+| --- | --- | --- |
+| All pages, both languages, booking form, widget, map, WhatsApp, click-to-call | On | No settings needed. |
+| Canonical links, hreflang, sitemap, JSON-LD | On | The site's address comes from Vercel (`VERCEL_PROJECT_PRODUCTION_URL`), see `siteUrl()` in `src/data/clinic.ts`. |
+| Booking emails | Off until set up | Needs the demo Gmail **and real Turnstile keys** (a free Cloudflare account). Cloudflare's test keys always pass, so on Vercel the code refuses them and keeps emails off. |
+| Google Analytics | Off until set up | Needs a GA4 measurement ID. It's read at build time, so redeploy after adding it. |
+| Staff notice editor and webhook | Off | Vercel's file system is read-only, so the notice's JSON file can't be saved there. Without `STAFF_PASSWORD` and the secrets, sign-in says "not set up on this server" and the webhook answers 503. A real clinic would keep the notice in a database or CMS. |
+
+**Settings on Vercel** (Project → Settings → Environment Variables)
+
+| Variable | When |
+| --- | --- |
+| `GMAIL_USER`, `GMAIL_APP_PASSWORD` | To turn on booking emails (with the two below). |
+| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Real keys from Cloudflare → Turnstile → Add widget, with the live domain as hostname. |
+| `NEXT_PUBLIC_GA_MEASUREMENT_ID` | To turn on Google Analytics, then redeploy. |
+| `NEXT_PUBLIC_SITE_URL` | Only for a custom domain. |
+
+Vercel adds `X-Robots-Tag: noindex` to preview links, so only the live site is indexed.
 
 ## Run locally
 
