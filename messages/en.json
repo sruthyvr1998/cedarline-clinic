@@ -43,7 +43,15 @@
     "partnersLink": "Booking widget for partners",
     "services": "Services",
     "demoNote": "Demo project: {name} is not a real clinic, and booking requests are not saved or sent to anyone.",
-    "contactLink": "Contact and directions"
+    "contactLink": "Contact and directions",
+    "demoNoteWithEmail": "Demo project: {name} is not a real clinic, and no appointment is booked. Requests aren't saved, but the demo Gmail account keeps a copy of each confirmation email it sends."
+  },
+  "Consent": {
+    "title": "Analytics cookies",
+    "text": "With your permission, we use Google Analytics cookies to count visits and see where our visitors come from. We never send your name, contact details or booking details to Google.",
+    "accept": "Allow analytics",
+    "decline": "No, thanks",
+    "settings": "Cookie settings"
   },
   "WhatsApp": {
     "label": "Chat on WhatsApp",

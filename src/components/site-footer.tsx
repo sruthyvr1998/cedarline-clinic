@@ -3,7 +3,10 @@ import { Clock, Mail, MapPin, Phone } from "lucide-react";
 import { getClinic } from "@/data/clinic";
 import { getServices } from "@/data/services";
 import { Link } from "@/i18n/navigation";
+import { CookieSettingsButton } from "@/components/cookie-settings-button";
 import { PhoneLink } from "@/components/phone-link";
+import { gaMeasurementId } from "@/lib/analytics-config";
+import { confirmationEmailSettings } from "@/lib/confirmation-email";
 import { emailHref } from "@/lib/contact-links";
 import { getOpeningHours } from "@/lib/opening-hours";
 
@@ -48,6 +51,11 @@ export async function SiteFooter() {
                 {t("partnersLink")}
               </Link>
             </li>
+            {gaMeasurementId() && (
+              <li>
+                <CookieSettingsButton />
+              </li>
+            )}
           </ul>
         </div>
 
@@ -80,7 +88,8 @@ export async function SiteFooter() {
       </div>
       {/* Extra space at the bottom on phones, so the floating WhatsApp button doesn't cover this line. */}
       <p className="border-t border-slate-200 px-4 pt-4 pb-24 text-center text-sm text-slate-600 sm:pb-4">
-        {t("demoNote", { name: clinic.name })}
+        {/* With emails on, say honestly that Gmail keeps a copy of what it sends. */}
+        {t(confirmationEmailSettings() ? "demoNoteWithEmail" : "demoNote", { name: clinic.name })}
       </p>
     </footer>
   );

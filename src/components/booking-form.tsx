@@ -26,6 +26,8 @@ import {
   type BookingInput,
 } from "@/lib/booking";
 import { formatIsoDate, formatTimeOfDay } from "@/lib/intl";
+import { trackEvent } from "@/lib/analytics";
+import { readLeadSource } from "@/lib/lead-source";
 import { requestAppointment, type BookingResult } from "@/app/[locale]/book/actions";
 import { TurnstileCheck } from "@/components/turnstile-check";
 
@@ -175,11 +177,20 @@ function BookingRequestForm({
     }
 
     // 3. Send to the Server Action, which checks the same rules again on the server.
+    //    Where the visitor came from goes with it, for the clinic's lead tracking.
     const email = values.email;
+    const leadSource = readLeadSource();
     startTransition(async () => {
       try {
-        const result = await requestAppointment(values, { locale, turnstileToken: turnstileToken ?? undefined });
+        const result = await requestAppointment(values, {
+          locale,
+          turnstileToken: turnstileToken ?? undefined,
+          leadSource,
+        });
         if (result.ok) {
+          // Google Analytics (only if the visitor allowed it): a booking request, and where it
+          // came from. No personal or health details: not even the service.
+          trackEvent("generate_lead", { lead_source: leadSource?.source ?? "unknown" });
           setConfirmation({ ...result, email });
           setValues(emptyForm());
           setErrors({});

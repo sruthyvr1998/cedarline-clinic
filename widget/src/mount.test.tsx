@@ -50,7 +50,8 @@ it("uses data-service and data-origin from the partner's element", () => {
 
   expect(inShadow(host).getByRole("link", { name: /Continue to booking/ })).toHaveAttribute(
     "href",
-    `http://localhost:3000/book?service=dental-care&date=${day}&time=${encodeURIComponent(time)}`,
+    `http://localhost:3000/book?service=dental-care&date=${day}&time=${encodeURIComponent(time)}` +
+      "&utm_source=localhost&utm_medium=partner-widget",
   );
 });
 

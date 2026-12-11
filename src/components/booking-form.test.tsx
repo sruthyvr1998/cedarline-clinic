@@ -135,6 +135,57 @@ it("sends a valid request and shows the confirmation", async () => {
   );
 });
 
+describe("lead tracking", () => {
+  const confirmed = {
+    ok: true as const,
+    reference: "CC-1234ABCD",
+    service: "dental-care",
+    date: WEDNESDAY,
+    time: "10:00",
+    confirmationEmail: false,
+  };
+  const fromAd = { source: "google", medium: "cpc", campaign: "winter-checkup", landingPage: "/services/dental-care" };
+
+  beforeEach(() => {
+    sessionStorage.setItem("cedarline:lead-source", JSON.stringify(fromAd));
+    localStorage.clear();
+    delete window.gtag;
+    delete window.dataLayer;
+  });
+
+  afterEach(() => sessionStorage.clear());
+
+  it("sends where the visitor came from with the request", async () => {
+    mockRequest.mockResolvedValue(confirmed);
+    const user = setup("dental-care");
+    await fillValidForm(user);
+    await user.click(submit());
+
+    await screen.findByRole("status");
+    expect(mockRequest).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ leadSource: fromAd }));
+  });
+
+  it("counts the booking in Google Analytics only if the visitor allowed it, with no personal details", async () => {
+    mockRequest.mockResolvedValue(confirmed);
+    const events: unknown[][] = [];
+    window.gtag = (...args: unknown[]) => events.push(args);
+
+    const user = setup("dental-care");
+    await fillValidForm(user);
+    await user.click(submit());
+    await screen.findByRole("status");
+    expect(events).toEqual([]); // no choice yet
+
+    localStorage.setItem("cedarline:analytics-consent", "granted");
+    await user.click(screen.getByRole("button", { name: "Book another appointment" }));
+    await user.selectOptions(screen.getByLabelText("Service"), "dental-care");
+    await fillValidForm(user);
+    await user.click(submit());
+    await screen.findByRole("status");
+    expect(events).toEqual([["event", "generate_lead", { lead_source: "google" }]]);
+  });
+});
+
 it("shows errors that come back from the server", async () => {
   mockRequest.mockResolvedValue({ ok: false, fieldErrors: { email: ["emailInvalid"] } });
   const user = setup("dental-care");

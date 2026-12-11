@@ -13,3 +13,10 @@ it("works with a port or a trailing slash in the website address", () => {
     "http://localhost:3000/book?service=dental-care&date=2026-12-14&time=10%3A00",
   );
 });
+
+it("tags the link with the partner's website, because the link doesn't pass on the referrer", () => {
+  expect(buildBookingUrl("https://cedarline.example", choice, "pharmacy.example")).toBe(
+    "https://cedarline.example/book?service=dental-care&date=2026-12-14&time=10%3A00" +
+      "&utm_source=pharmacy.example&utm_medium=partner-widget",
+  );
+});

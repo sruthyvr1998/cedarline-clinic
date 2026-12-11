@@ -86,7 +86,11 @@ it("keeps Continue disabled until all three are chosen, then links to the bookin
 
   expect(screen.getByRole("status")).toHaveTextContent(/^Pediatrics · Mon,? 14 Dec · 4:00 PM$/);
   const link = continueLink();
-  expect(link).toHaveAttribute("href", `${ORIGIN}/book?service=pediatrics&date=2026-12-14&time=16%3A00`);
+  // The partner's website (jsdom's page is on localhost) goes with the link, for lead tracking.
+  expect(link).toHaveAttribute(
+    "href",
+    `${ORIGIN}/book?service=pediatrics&date=2026-12-14&time=16%3A00&utm_source=localhost&utm_medium=partner-widget`,
+  );
   expect(link).toHaveAttribute("target", "_blank");
   expect(link).toHaveAttribute("rel", "noopener noreferrer");
   expect(link).toHaveAccessibleName("Continue to booking (opens in a new tab)");

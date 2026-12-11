@@ -45,6 +45,10 @@ doctor profiles and an online appointment booking form.
 - **Booking confirmation email (optional):** the patient gets an email in their language with the reference,
   service, date and time, sent with Nodemailer through Gmail and protected by a Cloudflare Turnstile spam check.
   See [Booking confirmation email](#booking-confirmation-email).
+- **Lead tracking and Google Analytics (optional):** each booking request records where the visitor came from
+  (UTM tags, the referring website, the first page), and reception gets it by email. Google Analytics 4 counts
+  visits, booking requests and taps on call, WhatsApp, email and directions, only after the visitor allows it in a
+  cookie banner. See [Lead tracking and analytics](#lead-tracking-and-analytics).
 - **Accessibility:** one `<h1>` per page, labels on every field, errors linked with `aria-describedby`, a skip
   link, `aria-current` on the active menu link, keyboard-friendly navigation, and links that open a new tab say so
   to screen readers.
@@ -96,6 +100,7 @@ Try it at `/partners` (live preview) and `/widget/demo.html` (a made-up partner 
 | **Webpack 5** | Next.js builds the website, but the widget is a separate script for other websites. `widget/webpack.config.mjs` bundles it with React and styled-components into `public/widget/cedarline-widget.js` (ts-loader for TypeScript, a production build with a source map, a size warning above 300 KB). Next.js then serves it like any static file. |
 | **Shared booking rules** | The widget imports `src/lib/slots.ts` through the same `@/` alias as the site, so it can never offer a time the booking form would reject (Friday mornings, past dates, more than 60 days ahead). |
 | **Browser APIs** | `document.currentScript` (which website loaded the script, so links go back there), `IntersectionObserver` (render only when the widget is near the screen), `MutationObserver` (also works on single-page apps that add the element later), `CustomEvent` (`cedarline:continue` tells the partner page when a visitor continues), and the `URL` API to build the booking link. |
+| **Lead tracking** | The "Continue" link opens with `rel="noreferrer"`, so the Cedarline site can't see which website the visitor came from. The link carries UTM tags instead: `utm_source=<partner website>&utm_medium=partner-widget`, so each booking shows which partner sent it. |
 | **No storage on partner sites** | The widget does not save anything in `localStorage` or cookies. A service choice can be personal health information, and it would be stored on someone else's website. |
 | **Accessible** | Real radio buttons drawn as pills (keyboard and screen reader friendly), labels on every field, a live region that announces the chosen time, and "opens in a new tab" for screen readers. |
 | **Responsive** | A CSS container query switches the time grid from three columns to two when the widget is placed in a narrow column, whatever the screen size. |
@@ -135,6 +140,8 @@ Didn't ask for this? You can ignore this email: someone may have typed your addr
    The email has a plain text and an HTML version (`src/lib/confirmation-email-content.ts`), with `lang` and
    `dir="rtl"` for Arabic.
 5. If Gmail fails, the server logs the booking reference and the error code (`EAUTH`), never the email address.
+6. Reception gets its own email with the request and where it came from: see
+   [Lead tracking and analytics](#lead-tracking-and-analytics). Each email is tried even if the other fails.
 
 **Design decisions**
 
@@ -145,8 +152,74 @@ Didn't ask for this? You can ignore this email: someone may have typed your addr
 | **The check fails closed** | A Turnstile token is used once, lasts 5 minutes and is at most 2,048 characters. If Cloudflare can't be reached in 10 seconds or answers anything but `success: true`, the booking is refused. |
 | **Only the public key reaches the browser** | The booking page passes `TURNSTILE_SITE_KEY` to the form. The secret and the Gmail details stay in `server-only` modules. |
 | **A demo Gmail account** | A new Gmail account made only for this project, never a personal one, with an app password (it needs 2-Step Verification). Gmail allows about 500 emails a day, which is plenty for a demo. |
-| **Nothing is stored** | The booking and the email address are not saved anywhere. |
+| **Nothing is stored by the site** | No database and no files: a booking request only lives in the server log (without personal details) and in the emails. Gmail keeps a copy of each email it sends in the demo account's Sent folder, and the footer says so when emails are on. |
 | **Accessible** | The email field says "We'll email you a confirmation" (`aria-describedby`), the check's messages are read out by screen readers, and the widget follows the page's language. On narrow screens it switches to its compact size. |
+
+## Lead tracking and analytics
+
+Two questions a clinic asks about its website: *where do our patients come from?* and *which pages and ads
+work?* Lead tracking answers the first for each booking; Google Analytics answers the second for all visitors.
+
+**Lead tracking: where each booking came from**
+
+1. On the first page of a visit, `LeadSourceTracker` (in the root layout) works out where the visitor came from
+   (`src/lib/lead-source.ts`):
+
+   | The visit came from | source / medium |
+   | --- | --- |
+   | A link with UTM tags (an ad, a newsletter, an Instagram bio) | the tags, e.g. `instagram / social / winter-checkup` |
+   | A Google Ads click without UTM tags (`?gclid=`) | `google / cpc` |
+   | The booking widget on a partner's site | `pharmacy.example / partner-widget` |
+   | A search engine or social network link | `google / organic`, `instagram / social` |
+   | Any other website | its domain `/ referral` |
+   | Nothing (typed in, a bookmark) | `(direct) / (none)` |
+
+2. It is saved in `sessionStorage` (this tab only, gone when the tab closes, no cookie) with the first page of
+   the visit. Moving around the site keeps it; a new ad click replaces it.
+3. The booking form sends it with the request. The Server Action checks it with Zod (short values, no line
+   breaks, no `<` or `>`): a missing or broken value never stops a booking, it is just "unknown".
+4. The server log shows it: `[booking] CC-7795CD96 dental-care 2026-12-14 10:00 from instagram / social / winter-checkup`.
+5. With emails on, reception gets an email (in English, like the staff area):
+
+```
+Subject: New booking request CC-7795CD96 from instagram / social / winter-checkup
+
+New booking request
+
+Reference: CC-7795CD96
+Service: Dental Care
+Date: Monday, 14 December 2026
+Time: 10:00 AM
+Page language: English
+
+Where it came from
+Source: instagram
+Medium: social
+Campaign: winter-checkup
+First page: /
+Came from: –
+```
+
+The clinic's email has no name, phone, email address or notes, on purpose: this is a public demo, so the site
+doesn't collect personal details. A real clinic would see them in its booking system.
+
+**Google Analytics 4, only with permission**
+
+Switched on by one setting, `NEXT_PUBLIC_GA_MEASUREMENT_ID`. Without it there is no banner, no script and no
+Google domain in the CSP.
+
+| | |
+| --- | --- |
+| **Cookie banner** | Nothing from Google loads until the visitor clicks "Allow analytics". "No, thanks" is the same size, side by side. The choice is kept in `localStorage`; "Cookie settings" in the footer opens the banner again (focus moves to it, then back). English and Arabic, and it follows a choice made in another tab. |
+| **Saying no later** | Analytics stops (`consent update: denied`) and Google's `_ga` cookies are removed. |
+| **Ads features off** | Consent Mode: `ad_storage`, `ad_user_data` and `ad_personalization` are denied; Google Signals and ad personalisation are off. |
+| **Events** | Page views (GA4's enhanced measurement also counts moves between pages without a reload). `generate_lead` when a booking request is accepted, with `lead_source`. `contact` with `method` (`phone`, `whatsapp`, `email`, `directions`) when one of those links is tapped: one click listener for the whole page (`src/components/analytics.tsx`). In GA, mark `generate_lead` and `contact` as key events. |
+| **No personal or health details** | Events never include names, contact details or the service: a service choice can be health information. |
+| **CSP** | Google's domains are added only when the setting is on, exactly as Google's CSP guide lists them for GA4 without ads features. |
+
+Checked in headless Edge on the production build: no request to Google before a choice; after "Allow
+analytics", Google's script and page views load with no CSP errors, and a phone tap and a booking send
+`contact` and `generate_lead`; after "No, thanks", nothing loads and no `_ga` cookie is set.
 
 ## Clinic notice: caching
 
@@ -277,7 +350,7 @@ widget, which partner sites embed in their own pages.
 
 | Measure | Where | Why |
 | --- | --- | --- |
-| **Content Security Policy** | `src/lib/security-headers.ts`, applied in `next.config.ts` | Scripts, styles, images, fonts and connections may only come from this site. No plugins (`object-src 'none'`), no framing (`frame-ancestors 'none'`), no changing `<base>`, and forms can only post to this site. The outside domains are the contact page map (`frame-src https://www.openstreetmap.org`) and the Turnstile spam check (`script-src` and `frame-src https://challenges.cloudflare.com`). |
+| **Content Security Policy** | `src/lib/security-headers.ts`, applied in `next.config.ts` | Scripts, styles, images, fonts and connections may only come from this site. No plugins (`object-src 'none'`), no framing (`frame-ancestors 'none'`), no changing `<base>`, and forms can only post to this site. The outside domains are the contact page map (`frame-src https://www.openstreetmap.org`) and the Turnstile spam check (`script-src` and `frame-src https://challenges.cloudflare.com`). Google Analytics' domains are added only when analytics is switched on. |
 | **The map frame** | `src/app/[locale]/contact/page.tsx` | The map runs in a sandboxed `<iframe>` (scripts and new tabs only), so it can't touch our page. It loads lazily, only when it's near the screen. |
 | **Why `'unsafe-inline'` for scripts** | same | The pages are prerendered once (static shell). Next.js puts small inline scripts in that HTML. A stricter nonce-based CSP needs a new nonce per request, which means rendering every page per request and giving up the static shell. For a public site with no third-party scripts, we keep static rendering and still block scripts from other domains. |
 | **Zod `jitless` mode** | `src/lib/zod.ts` | Zod normally tests whether `eval` works. The CSP blocks it and the browser reports a violation, so that test is turned off. |
@@ -288,6 +361,8 @@ widget, which partner sites embed in their own pages.
 | **Secrets compared in constant time** | `src/lib/secure-compare.ts` | The staff password and the webhook secret are compared with `timingSafeEqual`, so response times don't reveal partly correct guesses. |
 | **`server-only`** | data, auth and comparison modules | The build fails if a Client Component imports code that reads secrets or files. |
 | **Validation on the server** | Zod schemas in every Server Action and the webhook | Nothing from the browser is trusted. |
+| **Analytics only with consent** | `src/components/analytics.tsx`, `src/lib/analytics.ts` | Google's script loads only after "Allow analytics"; ads features are off; no personal or health details are sent. See [Lead tracking and analytics](#lead-tracking-and-analytics). |
+| **Lead source checked on the server** | `src/lib/lead-source.ts` | It comes from the address bar, so the Server Action validates it like any input, and the clinic's email escapes it. |
 | **Spam check before email** | `src/lib/turnstile.ts`, `src/app/[locale]/book/actions.ts` | Cloudflare Turnstile is checked on the server before a booking that sends an email is accepted. It fails closed. |
 | **The email can't carry a message** | `src/lib/confirmation-email-content.ts` | Nothing the visitor typed goes into the email, and every value is HTML-escaped. See [Booking confirmation email](#booking-confirmation-email). |
 
@@ -296,24 +371,33 @@ sign-in attempts. A real clinic would add both.
 
 ## Testing
 
-Jest and React Testing Library. `npm test` runs 152 tests:
+Jest and React Testing Library. `npm test` runs 195 tests:
 
-- **Booking widget** (`widget/src/*.test.ts(x)`): only open times (afternoons on Fridays), the booking link, the
+- **Booking widget** (`widget/src/*.test.ts(x)`): only open times (afternoons on Fridays), the booking link (with
+  the partner's website as UTM tags), the
   `cedarline:continue` event, rendering inside a Shadow DOM with its CSS kept there, waiting until it is near the
   screen, picking up elements added later, and the design tokens matching the website.
 - **Booking rules** (`src/lib/booking.test.ts`, `src/lib/slots.test.ts`): phone numbers, dates, Friday hours, the
   Dubai time zone, and which `?service=`, `?date=` and `?time=` values the booking page accepts.
 - **Server Action** (`src/app/[locale]/book/actions.test.ts`): the rules are checked again on the server,
   personal details are never logged, the spam check runs only after the form is valid, a failed check refuses
-  the booking, the email is sent after the answer (in Arabic from an Arabic page), and a Gmail failure is logged
-  without the address.
+  the booking, the email is sent after the answer (in Arabic from an Arabic page), a Gmail failure is logged
+  without the address, the clinic's email gets the lead source and nothing personal, each email is tried even if
+  the other fails, and a missing or broken lead source never stops a booking.
 - **Booking form** (`src/components/booking-form.test.tsx`): error messages, keyboard focus, Friday times, the
   confirmation, choices filled in from the widget, what happens when the request fails, the Arabic version
   (labels, errors, "2:00 م", phone and email typed left to right), and, with emails on: the email hint, waiting
-  for the spam check, a failed check, a fresh token after an error, and "A confirmation email is on its way".
+  for the spam check, a failed check, a fresh token after an error, and "A confirmation email is on its way";
+  the lead source goes with the request, and `generate_lead` is sent only with permission.
 - **Confirmation email** (`src/lib/confirmation-email*.test.ts`, `src/lib/turnstile.test.ts`): the email in
   English and Arabic, HTML escaping, no typed-in text, the all-or-nothing settings, the Gmail sender, and the
-  Turnstile check (missing, too long, refused, network errors).
+  Turnstile check (missing, too long, refused, network errors); the clinic's email (`src/lib/clinic-notification-content.test.ts`).
+- **Lead tracking** (`src/lib/lead-source.test.ts`): UTM tags, Google Ads clicks, search engines, social networks,
+  other websites and direct visits; unsafe values dropped; which visit wins in `sessionStorage`; blocked storage.
+- **Analytics** (`src/lib/analytics.test.ts`, `src/components/analytics.test.tsx`): nothing from Google before a
+  choice; "Allow analytics" loads the script with ads features off; "No, thanks" loads nothing and removes the
+  cookies; "Cookie settings" and focus; a choice made in another tab; contact taps counted only with permission;
+  the Arabic banner; and contact links recognised from the site's own link builders.
 - **Header** (`src/components/site-header.test.tsx`): the active link, the mobile menu (with its "Call us"
   button), the Contact link, and the link to the same page in the other language.
 - **Contact links** (`src/lib/contact-links.test.ts`, `src/components/whatsapp-button.test.tsx`): `tel:` and
@@ -362,7 +446,7 @@ results, not data from real visitors.
 ## Tech stack
 
 Next.js 16 (App Router, Cache Components, Partial Prefetching, Proxy) · React 19 · TypeScript · Tailwind CSS 4 ·
-next-intl · Zod · styled-components · Webpack 5 · Nodemailer · Cloudflare Turnstile · Web Crypto API · Jest ·
+next-intl · Zod · styled-components · Webpack 5 · Nodemailer · Cloudflare Turnstile · Google Analytics 4 · Web Crypto API · Jest ·
 React Testing Library · GitHub Actions · lucide-react icons
 
 ## Project structure
@@ -400,6 +484,13 @@ src/
   lib/turnstile.ts           Checks a Turnstile token with Cloudflare (server only)
   lib/confirmation-email.ts  Email settings and sending through Gmail with Nodemailer (server only)
   lib/confirmation-email-content.ts  The email's subject, plain text and HTML in both languages
+  lib/clinic-notification-content.ts  Reception's email: the request and where it came from
+  lib/lead-source.ts         Lead tracking: UTM tags, referrer and first page, checked with Zod
+  components/lead-source-tracker.tsx  Notes where the visit came from (root layout)
+  lib/analytics.ts           Consent choice, Google's tag (gtag.js) and events
+  lib/analytics-config.ts    The GA4 measurement ID setting (also used for the CSP)
+  components/analytics.tsx   Google Analytics and the cookie banner
+  components/cookie-settings-button.tsx  "Cookie settings" in the footer
   lib/contact-links.ts       tel:, mailto:, WhatsApp, map and directions links
   lib/intl.ts                Dates, times, language names and lists for each language (Intl)
   lib/seo.ts                 Canonical and hreflang links
@@ -423,7 +514,7 @@ widget/
 
 ```bash
 npm install
-cp .env.example .env.local   # fill in the staff password and the two secrets (and, optionally, the demo Gmail)
+cp .env.example .env.local   # fill in the staff password and the two secrets (optional: demo Gmail, GA4 ID)
 npm run dev          # http://localhost:3000 (builds the widget first); staff editor at /staff
 npm run dev:widget   # widget dev server with the demo page: http://localhost:3001/demo.html
 npm run build        # production build: the widget (Webpack), then the site (Next.js)

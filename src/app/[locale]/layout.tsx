@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages, getTranslations } from "next-intl/server";
+import { Analytics } from "@/components/analytics";
 import { ClinicNotice } from "@/components/clinic-notice";
+import { LeadSourceTracker } from "@/components/lead-source-tracker";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { WhatsAppButton } from "@/components/whatsapp-button";
 import { clinic, getClinic } from "@/data/clinic";
 import { directionOf, locales } from "@/i18n/locales";
+import { gaMeasurementId } from "@/lib/analytics-config";
 import { cairo, geistSans } from "../fonts";
 import "../globals.css";
 
@@ -35,6 +38,7 @@ export default async function LocaleLayout({ children }: LayoutProps<"/[locale]"
   const [locale, t, messages] = await Promise.all([getLocale(), getTranslations("Common"), getMessages()]);
 
   const clinicName = getClinic(locale).name;
+  const measurementId = gaMeasurementId();
 
   return (
     <html
@@ -45,7 +49,12 @@ export default async function LocaleLayout({ children }: LayoutProps<"/[locale]"
       <body className="flex min-h-full flex-col font-sans">
         {/* Only the messages that Client Components use are sent to the browser. */}
         <NextIntlClientProvider
-          messages={{ Header: messages.Header, BookingForm: messages.BookingForm, Error: messages.Error }}
+          messages={{
+            Header: messages.Header,
+            BookingForm: messages.BookingForm,
+            Error: messages.Error,
+            Consent: messages.Consent,
+          }}
         >
           <a
             href="#main"
@@ -53,6 +62,10 @@ export default async function LocaleLayout({ children }: LayoutProps<"/[locale]"
           >
             {t("skipToContent")}
           </a>
+          {/* Google Analytics and its cookie banner, only when a measurement ID is set. The banner
+              comes early in the page, so screen reader users meet it before the content. */}
+          {measurementId && <Analytics measurementId={measurementId} />}
+          <LeadSourceTracker />
           <ClinicNotice />
           <SiteHeader clinicName={clinicName} />
           <main id="main" className="flex-1">

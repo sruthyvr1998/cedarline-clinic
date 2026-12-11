@@ -38,6 +38,8 @@ export function BookingWidget({ origin, host, initialService = "" }: BookingWidg
   const [service, setService] = useState(() => (getService(initialService) ? initialService : ""));
   const [date, setDate] = useState("");
   const [time, setTime] = useState("");
+  // The widget runs on the partner's page, so this is the partner's website (for lead tracking).
+  const [partnerHost] = useState(() => window.location.hostname);
 
   const selectedService = getService(service);
   const dateIsBookable = isBookableDate(date, today);
@@ -131,7 +133,7 @@ export function BookingWidget({ origin, host, initialService = "" }: BookingWidg
 
       {choice ? (
         <S.ContinueLink
-          href={buildBookingUrl(origin, choice)}
+          href={buildBookingUrl(origin, choice, partnerHost)}
           target="_blank"
           rel="noopener noreferrer"
           onClick={handleContinue}

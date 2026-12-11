@@ -19,6 +19,25 @@ it("only allows this site's own scripts, and blocks frames, plugins and outside 
   expect(directives["connect-src"]).toBe("connect-src 'self'");
 });
 
+it("allows Google Analytics' domains only when analytics is switched on", () => {
+  const directives = (csp: string) => Object.fromEntries(csp.split("; ").map((part) => [part.split(" ")[0], part]));
+  const off = directives(contentSecurityPolicy(false));
+  const on = directives(contentSecurityPolicy(false, { analytics: true }));
+
+  expect(JSON.stringify(off)).not.toMatch(/google/);
+  // Google's own list for GA4 without ads features (developers.google.com/tag-platform/security/guides/csp).
+  expect(on["script-src"]).toBe(
+    "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://www.googletagmanager.com",
+  );
+  expect(on["img-src"]).toBe("img-src 'self' blob: data: https://www.googletagmanager.com https://*.google-analytics.com");
+  expect(on["connect-src"]).toBe(
+    "connect-src 'self' https://www.googletagmanager.com https://*.google-analytics.com https://*.google.com",
+  );
+  // Nothing else changes: still no frames from Google, and no plugins.
+  expect(on["frame-src"]).toBe(off["frame-src"]);
+  expect(on["object-src"]).toBe("object-src 'none'");
+});
+
 it("allows eval() only in development", () => {
   expect(contentSecurityPolicy(false)).not.toContain("'unsafe-eval'");
   expect(contentSecurityPolicy(true)).toContain("'unsafe-eval'");

@@ -1,7 +1,7 @@
 /** @jest-environment node */
 // The Server Action runs on the server, so this file uses Node.js instead of the pretend browser.
 import { addDays, todayInDubai } from "@/lib/booking";
-import { confirmationEmailSettings, sendConfirmationEmail } from "@/lib/confirmation-email";
+import { confirmationEmailSettings, sendClinicNotification, sendConfirmationEmail } from "@/lib/confirmation-email";
 import { verifyTurnstileToken } from "@/lib/turnstile";
 import { requestAppointment } from "./actions";
 
@@ -13,6 +13,7 @@ jest.mock("@/lib/turnstile", () => ({ verifyTurnstileToken: jest.fn() }));
 jest.mock("@/lib/confirmation-email", () => ({
   confirmationEmailSettings: jest.fn(() => null),
   sendConfirmationEmail: jest.fn(),
+  sendClinicNotification: jest.fn(),
 }));
 const runAfterTasks = () => Promise.all(mockAfterTasks.splice(0).map((task) => task()));
 
@@ -65,6 +66,24 @@ it("never logs the patient's personal details", async () => {
   expect(logged).not.toContain("4567");
 });
 
+describe("lead tracking", () => {
+  const fromAd = { source: "google", medium: "cpc", campaign: "winter-checkup", landingPage: "/services/dental-care" };
+
+  it("logs where the booking came from", async () => {
+    await requestAppointment(validBooking, { leadSource: fromAd });
+    expect(log).toHaveBeenCalledWith(expect.stringMatching(/^\[booking\] CC-\w+ dental-care .* from google \/ cpc \/ winter-checkup$/));
+  });
+
+  it("still accepts the booking when the browser sends no lead source, or a broken one", async () => {
+    const broken = { source: "<script>", medium: "cpc", landingPage: "not-a-path" };
+    const results = [await requestAppointment(validBooking), await requestAppointment(validBooking, { leadSource: broken as never })];
+
+    expect(results.map((result) => result.ok)).toEqual([true, true]);
+    expect(log.mock.calls.map(([line]) => String(line).endsWith("from unknown"))).toEqual([true, true]);
+    expect(JSON.stringify(log.mock.calls)).not.toContain("<script>");
+  });
+});
+
 it("sends no email and needs no spam check while emails are switched off", async () => {
   const result = await requestAppointment(validBooking);
   expect(result).toMatchObject({ ok: true, confirmationEmail: false });
@@ -84,6 +103,7 @@ describe("with confirmation emails switched on", () => {
     jest.mocked(confirmationEmailSettings).mockReturnValue(settings);
     jest.mocked(verifyTurnstileToken).mockReset();
     jest.mocked(sendConfirmationEmail).mockReset().mockResolvedValue(undefined);
+    jest.mocked(sendClinicNotification).mockReset().mockResolvedValue(undefined);
   });
 
   afterEach(() => {
@@ -97,6 +117,7 @@ describe("with confirmation emails switched on", () => {
     expect(result).toEqual({ ok: false, fieldErrors: {}, formError: "verificationFailed" });
     expect(verifyTurnstileToken).toHaveBeenCalledWith("bad-token", "secret-key");
     expect(mockAfterTasks).toHaveLength(0);
+    expect(sendClinicNotification).not.toHaveBeenCalled();
   });
 
   it("checks the form rules first, so a mistake doesn't use up the spam-check token", async () => {
@@ -120,6 +141,22 @@ describe("with confirmation emails switched on", () => {
     );
   });
 
+  it("tells the clinic where the booking came from, in a separate email", async () => {
+    jest.mocked(verifyTurnstileToken).mockResolvedValue(true);
+    const fromInstagram = { source: "instagram", medium: "social", landingPage: "/ar", referrer: "l.instagram.com" };
+    await requestAppointment(validBooking, { locale: "ar", turnstileToken: "token-1", leadSource: fromInstagram });
+    await runAfterTasks();
+
+    expect(sendClinicNotification).toHaveBeenCalledWith(
+      expect.objectContaining({ service: "dental-care", reference: expect.stringMatching(/^CC-/) }),
+      fromInstagram,
+      "ar",
+      settings,
+    );
+    // Nothing personal goes to the clinic's email: only the booking reference and the lead source.
+    expect(JSON.stringify(jest.mocked(sendClinicNotification).mock.calls)).not.toMatch(/Test Patient|patient@|4567/);
+  });
+
   it("falls back to English for an unknown language", async () => {
     jest.mocked(verifyTurnstileToken).mockResolvedValue(true);
     await requestAppointment(validBooking, { locale: "xx", turnstileToken: "token-1" });
@@ -137,5 +174,17 @@ describe("with confirmation emails switched on", () => {
     expect(result.ok).toBe(true);
     expect(errorLog).toHaveBeenCalledWith(expect.stringContaining("confirmation email failed (EAUTH)"));
     expect(JSON.stringify(errorLog.mock.calls)).not.toContain("patient@example.com");
+  });
+
+  it("still sends the clinic's email when the patient's email fails", async () => {
+    jest.mocked(verifyTurnstileToken).mockResolvedValue(true);
+    jest.mocked(sendConfirmationEmail).mockRejectedValue(new Error("Mailbox unavailable"));
+
+    await requestAppointment(validBooking, { locale: "en", turnstileToken: "token-1" });
+    await runAfterTasks();
+
+    expect(sendClinicNotification).toHaveBeenCalled();
+    expect(errorLog).toHaveBeenCalledWith(expect.stringMatching(/confirmation email failed \(unknown\)$/));
+    expect(log).toHaveBeenCalledWith(expect.stringMatching(/clinic email sent$/));
   });
 });

@@ -1,6 +1,6 @@
 /** @jest-environment node */
 import nodemailer from "nodemailer";
-import { confirmationEmailSettings, sendConfirmationEmail } from "./confirmation-email";
+import { confirmationEmailSettings, sendClinicNotification, sendConfirmationEmail } from "./confirmation-email";
 
 // Never talk to Gmail in tests.
 jest.mock("nodemailer", () => ({ __esModule: true, default: { createTransport: jest.fn() } }));
@@ -55,6 +55,22 @@ it("sends the email through Gmail, from the demo account to the patient", async 
       subject: "طلب موعدك في عيادة سيدرلاين – CC-1234ABCD",
       text: expect.stringContaining("طب الأسنان"),
       html: expect.stringContaining('dir="rtl"'),
+    }),
+  );
+});
+
+it("sends the clinic's email to the demo account itself, in English", async () => {
+  const settings = confirmationEmailSettings()!;
+  const booking = { reference: "CC-1234ABCD", service: "dental-care", date: "2026-12-18", time: "14:00" };
+  const leadSource = { source: "google", medium: "cpc", landingPage: "/ar/services/dental-care" };
+  await sendClinicNotification(booking, leadSource, "ar", settings);
+
+  expect(sendMail).toHaveBeenCalledWith(
+    expect.objectContaining({
+      from: { name: "Cedarline Clinic booking form (demo)", address: "clinic-demo@example.com" },
+      to: "clinic-demo@example.com",
+      subject: "New booking request CC-1234ABCD from google / cpc",
+      text: expect.stringContaining("Page language: Arabic"),
     }),
   );
 });

@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
+import { gaMeasurementId } from "./src/lib/analytics-config";
 import { securityHeaders } from "./src/lib/security-headers";
 
 const nextConfig: NextConfig = {
@@ -12,7 +13,9 @@ const nextConfig: NextConfig = {
     globalNotFound: true,
   },
   async headers() {
-    return [{ source: "/(.*)", headers: securityHeaders(process.env.NODE_ENV === "development") }];
+    const isDev = process.env.NODE_ENV === "development";
+    // Google's domains are allowed only when Google Analytics is switched on.
+    return [{ source: "/(.*)", headers: securityHeaders(isDev, { analytics: !!gaMeasurementId() }) }];
   },
   turbopack: {
     rules: {
